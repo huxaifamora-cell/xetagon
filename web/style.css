@@ -4,7 +4,7 @@
   --btn:#00A843; --btnfg:#F4F2E2; --card:#111114; --edge:#2A2A31; --inner:#08080A; --tan:#C2A06A; --gold:#E3C16A;
   --up:#8FD14F; --down:#E8745A; --chipbg:#1C1C21; --chipfg:#E6D3A0;
   --camo:url(/static/camo.svg);
-  --head:'Rajdhani','Arial Narrow',sans-serif; --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace; --body:'Inter',-apple-system,'Segoe UI',Roboto,sans-serif;
+  --head:'Inter','Arial Narrow',sans-serif; --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace; --body:'Inter',-apple-system,'Segoe UI',Roboto,sans-serif;
 }
 *{box-sizing:border-box;border-radius:3px}
 html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 var(--body)}

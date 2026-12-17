@@ -1,6 +1,6 @@
 /* Xetagon brand: candle green, candle red and white on black */
 :root{--bg:#000;--fg:#fff;--hint:#9A9AA5;--link:#4DF08C;--btn:#00A843;--btnfg:#fff;--card:#111114;--edge:#2A2A31;--inner:#08080A;
---tan:#3A3A44;--gold:#fff;--up:#00C853;--down:#E31E16;--chipbg:#1C1C21;--chipfg:#fff;--head:'Patrick Hand',cursive}
+--tan:#3A3A44;--gold:#fff;--up:#00C853;--down:#E31E16;--chipbg:#1C1C21;--chipfg:#fff;--head:'Inter',-apple-system,'Segoe UI',Roboto,sans-serif}
 header{background:#000;min-height:0;border-bottom:1px solid var(--edge)}
 #title{background:none;border:0}
 #tname{letter-spacing:.18em;padding-left:44px;background:url(/static/mark.png) left center/34px no-repeat}
