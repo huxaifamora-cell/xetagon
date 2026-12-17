@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Link cTrader (test)</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 16px; font: 15px/1.45 system-ui, sans-serif; background: #0b0f14; color: #e6edf3; }
+  h1 { font-size: 18px; margin: 0 0 4px; } h2 { font-size: 14px; margin: 18px 0 6px; color: #9fb3c8; text-transform: uppercase; letter-spacing: .05em; }
+  p.s { margin: 0 0 12px; color: #9fb3c8; }
+  button { font: inherit; padding: 10px 14px; margin: 0 8px 8px 0; border: 0; border-radius: 8px; background: #2f81f7; color: #fff; }
+  button.g { background: #30363d; }
+  .card { background: #151b23; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; overflow-wrap: anywhere; }
+  .ok { color: #3fb950; } .bad { color: #f85149; }
+  pre { margin: 0; white-space: pre-wrap; font: 12px/1.4 ui-monospace, monospace; color: #c9d1d9; }
+  details { margin-top: 12px; } summary { color: #9fb3c8; }
+</style>
+</head>
+<body>
+<h1>Link cTrader (test)</h1>
+<p class="s">Sign in with your cTrader ID, then see what comes back. The link always asks for the trading permission. Nothing here is traded.</p>
+<div>
+  <button id="link">Link cTrader</button>
+  <button id="refresh" class="g">Refresh</button>
+  <button id="unlink" class="g">Unlink</button>
+</div>
+<div id="out"><div class="card">Loading…</div></div>
+<h2>Watch an account</h2>
+<p class="s">Read-only. Listens for 60 seconds. Open and close a trade in cTrader (ct.deriv.com) while it runs, then read what was seen.</p>
+<div>
+  <button id="wdemo">Watch demo account (60s)</button>
+  <button id="wlive" class="g">Watch live account (60s)</button>
+</div>
+<div id="watch"></div>
+<h2>Order test (demo account only)</h2>
+<p class="s">Needs a login with the trading permission (every new link has it; an older read-only link must be Unlinked and linked again). Opens and closes the smallest allowed EURUSD trade on your DEMO account, with stop loss and take profit, and shows every step. Live accounts are never touched.</p>
+<p class="s">Symbol to trade (leave blank for EURUSD, which is closed at weekends). Volatility indices trade 24/7: search for the exact name first.</p>
+<div><input id="sym" placeholder="e.g. Volatility 75" autocomplete="off" autocapitalize="off" spellcheck="false" style="font:inherit;padding:10px;border-radius:8px;border:1px solid #30363d;background:#151b23;color:#e6edf3;width:60%;margin:0 8px 8px 0">
+<button id="ssearch" class="g">Search symbols</button></div>
+<div id="symres"></div>
+<div><button id="otest">Run demo order test</button></div>
+<div id="order"></div>
+<script>
+  const tg = window.Telegram && Telegram.WebApp;
+  if (tg) { tg.ready(); tg.expand(); }
+  const out = document.getElementById('out');
+  async function api(path, method, body) {
+    const r = await fetch(path, { method: method || 'GET', headers: { 'x-telegram-init-data': (tg && tg.initData) || '', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || ('error ' + r.status));
+    return data;
+  }
+  // Everything is shown with textContent, never as HTML.
+  const card = (text, cls) => { const d = document.createElement('div'); d.className = 'card' + (cls ? ' ' + cls : ''); d.textContent = text; return d; };
+  const head = (text) => { const h = document.createElement('h2'); h.textContent = text; return h; };
+  const raw = (obj, label) => { const d = document.createElement('details'), s = document.createElement('summary'), p = document.createElement('pre');
+    s.textContent = label || 'Raw answer (secrets hidden)'; p.textContent = JSON.stringify(obj, null, 2); d.append(s, p); return d; };
+
+  function render(rep) {
+    out.replaceChildren();
+    if (rep.enabled === false) { out.append(card('cTrader linking is not set up on this server (needs CTRADER_CLIENT_ID, CTRADER_CLIENT_SECRET and a 32+ character link key).', 'bad')); return; }
+    if (!rep.linked) { out.append(card(rep.expired ? 'The cTrader login ended. Tap Link cTrader again.' : 'Not linked yet. Tap Link cTrader.')); return; }
+    out.append(card('Linked. Scope requested: ' + rep.scopeRequested + '. Permission cTrader reports: ' + (rep.permissionScope === undefined ? 'unknown' : rep.permissionScope) + '. Login valid until ' + new Date(rep.expiresAt).toLocaleString()));
+    out.append(head('Steps'));
+    for (const s of rep.steps) out.append(card((s.ok ? 'OK  ' : 'FAILED  ') + s.name + (s.detail ? ': ' + s.detail : ''), s.ok ? 'ok' : 'bad'));
+    out.append(head('Accounts'));
+    if (!rep.accounts.length) out.append(card('No accounts came back. If your Deriv cTrader account is not listed, Deriv may not allow Open API access.', 'bad'));
+    for (const a of rep.accounts) {
+      out.append(card((a.live ? 'LIVE' : 'DEMO') + '  id ' + a.id + '  login ' + a.login + '  ' + (a.broker || a.brokerName || '') + '  balance ' + (a.balance !== undefined ? a.balance : 'unknown') + (a.error ? '  (' + a.error + ')' : ''), a.error ? 'bad' : 'ok'));
+      if (a.positions) {
+        if (!a.positions.length) out.append(card('No open positions on ' + a.id + '.'));
+        for (const p of a.positions) out.append(card(['position ' + p.positionId, p.symbol, 'side ' + p.side, 'volume ' + p.volume, 'price ' + p.price, 'SL ' + p.stopLoss, 'TP ' + p.takeProfit].join('   ')));
+        if (a.positionFields && a.positionFields.length) out.append(card('Position fields: ' + a.positionFields.join(', ')));
+      }
+    }
+    out.append(raw(rep.accounts, 'Raw accounts (secrets hidden)'));
+  }
+  async function load() { try { render(await api('/api/ctrader/accounts')); } catch (e) { out.replaceChildren(card(e.message, 'bad')); } }
+  document.getElementById('refresh').onclick = load;
+  document.getElementById('link').onclick = async () => {
+    try { const { url } = await api('/api/ctrader/start'); if (tg && tg.openLink) tg.openLink(url); else window.open(url, '_blank'); out.replaceChildren(card('Log in on the cTrader page, then come back here and tap Refresh.')); }
+    catch (e) { out.replaceChildren(card(e.message, 'bad')); }
+  };
+  document.getElementById('unlink').onclick = async () => { try { await api('/api/ctrader/unlink', 'POST'); } catch (e) { /* shown by load */ } load(); };
+  const wbox = document.getElementById('watch');
+  function renderWatch(r) {
+    wbox.replaceChildren();
+    for (const s of r.steps || []) wbox.append(card((s.ok ? 'OK  ' : 'FAILED  ') + s.name + (s.detail ? ': ' + s.detail : ''), s.ok ? 'ok' : 'bad'));
+    if (r.positions && r.positions.before !== undefined) wbox.append(card('Open positions: ' + r.positions.before + ' at the start, ' + (r.positions.after === undefined || r.positions.after === null ? 'unknown' : r.positions.after) + ' at the end'));
+    wbox.append(head('Seen while watching'));
+    wbox.append(card(r.timeline && r.timeline.length ? r.timeline.map((t) => t.atSecond + 's ' + t.type + (t.executionType ? ' (' + t.executionType + ')' : '')).join('   ') : 'Nothing arrived. Open a trade in cTrader during the watch.', r.timeline && r.timeline.length ? 'ok' : 'bad'));
+    for (const x of r.executions || []) wbox.append(card([x.atSecond + 's', x.executionType, x.symbol, 'side ' + x.side, 'volume ' + x.volume, 'price ' + x.price, 'SL ' + x.stopLoss, 'TP ' + x.takeProfit, 'position ' + x.positionId, x.positionStatus].join('   ')));
+    wbox.append(head('Raw answer (secrets hidden)')); wbox.append(raw(r));
+  }
+  async function runWatch(env) {
+    wbox.replaceChildren(card('Watching your ' + env + ' account for 60 seconds. Now open and close a trade in cTrader…'));
+    try { renderWatch(await api('/api/ctrader/watch', 'POST', { env, seconds: 60 })); } catch (e) { wbox.replaceChildren(card(e.message, 'bad')); }
+  }
+  const obox = document.getElementById('order');
+  function renderOrder(r) {
+    obox.replaceChildren();
+    for (const s of r.steps || []) obox.append(card((s.ok ? 'OK  ' : 'FAILED  ') + s.name + (s.detail ? ': ' + s.detail : ''), s.ok ? 'ok' : 'bad'));
+    if (r.symbol) obox.append(card('Symbol ' + r.symbol.name + '   min volume ' + r.symbol.minVolume + '   step ' + r.symbol.stepVolume + '   max ' + r.symbol.maxVolume + '   digits ' + r.symbol.digits + '   lot size ' + r.symbol.lotSize));
+    if (r.balance && r.balance.before != null) obox.append(card('Demo balance: ' + r.balance.before + ' before, ' + (r.balance.after != null ? r.balance.after + ' after (change ' + r.balance.change + ')' : 'after: unknown')));
+    obox.append(head('Events cTrader sent'));
+    for (const x of r.executions || []) obox.append(card([x.executionName || x.executionType, x.symbol, x.sideName, 'volume ' + x.volume, 'price ' + x.price, 'SL ' + x.stopLoss, 'TP ' + x.takeProfit, x.statusName, x.closingOrder ? 'closing order' : '', x.netProfit !== undefined ? 'profit ' + x.netProfit : '', 'position ' + x.positionId].filter(Boolean).join('   ')));
+    obox.append(head('Raw answer (secrets hidden)')); obox.append(raw(r));
+  }
+  document.getElementById('otest').onclick = () => {
+    const go = async () => { obox.replaceChildren(card('Running: one tiny trade on your DEMO account (about 15 seconds)…')); try { renderOrder(await api('/api/ctrader/order-test', 'POST', { symbol: document.getElementById('sym').value.trim() })); } catch (e) { obox.replaceChildren(card(e.message, 'bad')); } };
+    tg && tg.showConfirm ? tg.showConfirm('Open and close one smallest-size trade on your DEMO account?', (ok) => ok && go()) : go();
+  };
+  const symres = document.getElementById('symres');
+  document.getElementById('ssearch').onclick = async () => {
+    const q = document.getElementById('sym').value.trim();
+    symres.replaceChildren(card('Searching…'));
+    try {
+      const r = await api('/api/ctrader/symbols?q=' + encodeURIComponent(q));
+      symres.replaceChildren();
+      for (const s of r.steps || []) if (!s.ok || s.name.startsWith('search')) symres.append(card((s.ok ? 'OK  ' : 'FAILED  ') + s.name + (s.detail ? ': ' + s.detail : ''), s.ok ? 'ok' : 'bad'));
+      for (const m of r.matches || []) { const c = card(m.name + (m.description && m.description !== m.name ? '  -  ' + m.description : '')); c.style.cursor = 'pointer'; c.onclick = () => { document.getElementById('sym').value = m.name; }; symres.append(c); }
+      if ((r.matches || []).length) symres.append(card('Tap a symbol to put its name in the box above.'));
+    } catch (e) { symres.replaceChildren(card(e.message, 'bad')); }
+  };
+  document.getElementById('wdemo').onclick = () => runWatch('demo');
+  document.getElementById('wlive').onclick = () => runWatch('live');
+  load();
+</script>
+</body>
+</html>
