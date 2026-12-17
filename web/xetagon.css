@@ -3,4 +3,5 @@
 --tan:#3A3A44;--gold:#fff;--up:#00C853;--down:#E31E16;--chipbg:#1C1C21;--chipfg:#fff;--head:'Inter',-apple-system,'Segoe UI',Roboto,sans-serif}
 header{background:#000;min-height:0;border-bottom:1px solid var(--edge)}
 #title{background:none;border:0}
-#tname{letter-spacing:.18em;padding-left:44px;background:url(/static/mark.png) left center/34px no-repeat}
+#tname{display:inline-flex;align-items:center;justify-content:center;gap:2px;letter-spacing:.14em}
+#tname img{height:1.7em;width:auto;border-radius:0}
