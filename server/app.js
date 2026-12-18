@@ -525,7 +525,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (path === '/api/copy/masters' && get) {
       const q = new URL(req.url, 'http://x').searchParams;
       return json(res, 200, social.masters({ q: q.get('q') || '', offset: q.get('offset') || 0, viewer: user.id, platform: 'ctrader', sort: q.get('sort') || 'followers', days: q.get('days') || 30,
-        risk: q.get('risk') || '', style: q.get('style') || '', symbol: q.get('symbol') || '', fav: q.get('fav') === '1', verified: q.get('verified') === '1' }));
+        trust: q.get('trust') || '', style: q.get('style') || '', symbol: q.get('symbol') || '', fav: q.get('fav') === '1', verified: q.get('verified') === '1' }));
     }
     if (path === '/api/copy/master' && get) {                      // one master's page: figures, curve, risk, trades, reviews
       const m = id(new URL(req.url, 'http://x').searchParams.get('id')), p = m === null ? null : social.profileOf(m, user.id);

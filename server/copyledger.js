@@ -2,7 +2,7 @@
 // "verified": a trade only counts if the engine SAW it open on the master's account and then saw it close with a result.
 // It holds, per master: their trades (open and closed, newest last), notes the master wrote on a trade, how many copies were placed from them and how fast.
 // Per follower: how many copies they closed on demo and live (the demo-first rule), and the net result of each follow since it was last (re)started
-// (the optional total-loss stop). The page figures (win rate, profit, drawdown, risk score, equity curve) are worked out from the trades.
+// (the optional total-loss stop). The page figures (win rate, profit, drawdown, trust score, equity curve) are worked out from the trades.
 // Small and in memory; exportState/importState save it in the Telegram backup like everything else.
 const num = (v) => { const n = Number(v); return v !== null && v !== '' && v !== undefined && Number.isFinite(n) ? n : null; };
 const r2 = (n) => Math.round(n * 100) / 100;
@@ -101,13 +101,14 @@ export class CopyLedger {
     const out = []; for (let i = 0; i < n; i++) out.push(pts[Math.round((i * (pts.length - 1)) / (n - 1))]);
     return out;
   }
-  // Risk 1 (calm) to 10 (wild), from the percent results: the deepest dip of the running total, the worst single loss and the longest losing run.
-  risk(m) {
+  // Trust 1 (wild) to 10 (calm), from the percent results: the deepest dip of the running total, the worst single loss and the longest losing run.
+  // The more of those three, the lower the trust. 1-3 low, 4-6 medium, 7-10 high.
+  trust(m) {
     const ts = this.#closedIn(m, 0).filter((t) => t.base);
     if (ts.length < RISK_AFTER) return { score: null, level: null, needs: RISK_AFTER - ts.length };
     let cum = 0, peak = 0, dd = 0, worst = 0, run = 0, streak = 0;
     for (const t of ts) { const p = this.pct(t); cum += p; peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum); if (p < 0) { worst = Math.max(worst, -p); run++; streak = Math.max(streak, run); } else run = 0; }
-    const score = Math.min(10, Math.max(1, Math.round(1 + Math.min(4, dd / 5) + Math.min(3, worst / 2) + Math.min(2, Math.max(0, streak - 1) / 2))));
+    const wild = Math.min(10, Math.max(1, Math.round(1 + Math.min(4, dd / 5) + Math.min(3, worst / 2) + Math.min(2, Math.max(0, streak - 1) / 2)))), score = 11 - wild;
     return { score, level: score <= 3 ? 'low' : score <= 6 ? 'medium' : 'high', drawdownPct: r2(dd), worstLossPct: r2(worst), losingStreak: streak };
   }
   info(m) {
@@ -122,7 +123,7 @@ export class CopyLedger {
   }
   avgSize(m) { const rec = this.masters.get(m); if (!rec) return null; const a = [...rec.closed, ...rec.open.values()].map((t) => t.size).filter((x) => x > 0).slice(-20); return a.length ? a.reduce((s, x) => s + x, 0) / a.length : null; }
   // One card's worth for lists: cheap to compute for every master.
-  card(m, days = 30) { const s = this.stats(m, days), r = this.risk(m), i = this.info(m); return { profit: s.profit, trades: s.trades, winRate: s.winRate, riskScore: r.score, riskLevel: r.level, verified: i.verified, avgLagMs: i.avgLagMs, copiedTrades: i.copiedTrades }; }
+  card(m, days = 30) { const s = this.stats(m, days), r = this.trust(m), i = this.info(m); return { profit: s.profit, trades: s.trades, winRate: s.winRate, trustScore: r.score, trustLevel: r.level, verified: i.verified, avgLagMs: i.avgLagMs, copiedTrades: i.copiedTrades }; }
 
   // ---- saving (Telegram backup)
   exportState() {

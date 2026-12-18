@@ -260,18 +260,18 @@ export class CopySocial {
       style: mm.style || '', symbols: mm.symbols || '', open: mm.open !== false, approval: !!mm.approval, full: mm.maxFollowers > 0 && this.#followerCount(id) >= mm.maxFollowers,
       rating: rt.avg, reviews: rt.count, rules: this.#publicRules(id), stats: this.ledger ? { days, ...this.ledger.card(id, days) } : null };
   }
-  // Masters to discover. sort: followers (default), profit, winrate, risk (calmest first), rating, new. days: the window the figures cover (7, 30, 90). Filters: q (name, headline, symbols),
-  // risk (low | medium | high), style, symbol, fav (only the viewer's starred masters), verified. Pages of 25.
-  masters({ q = '', offset = 0, viewer, platform, sort = 'followers', days = 30, risk = '', style = '', symbol = '', fav = false, verified = false } = {}) {
+  // Masters to discover. sort: followers (default), profit, winrate, trust (most trusted first), rating, new. days: the window the figures cover (7, 30, 90). Filters: q (name, headline, symbols),
+  // trust (low | medium | high), style, symbol, fav (only the viewer's starred masters), verified. Pages of 25.
+  masters({ q = '', offset = 0, viewer, platform, sort = 'followers', days = 30, trust = '', style = '', symbol = '', fav = false, verified = false } = {}) {
     const needle = clean(q, 40).toLowerCase(), sym = normSym(symbol), d = [7, 30, 90].includes(Number(days)) ? Number(days) : 30, favs = this.favs.get(viewer) || new Set();
     const has = (id, p) => !sym || normSym(p.master.symbols).includes(sym) || (this.ledger && this.ledger.recent(id, 50).some((t) => normSym(t.symbol).includes(sym)));
     let all = [...this.profiles].filter(([id, p]) => p.master && (!platform || p.master.platform === platform) && (!needle || p.name.toLowerCase().includes(needle) || p.master.headline.toLowerCase().includes(needle) || (p.master.symbols || '').toLowerCase().includes(needle))
       && (!style || p.master.style === style) && (!fav || favs.has(id)) && has(id, p)).map(([id]) => this.#card(id, viewer, d));
-    if (risk) all = all.filter((c) => c.stats && c.stats.riskLevel === risk);
+    if (trust) all = all.filter((c) => c.stats && c.stats.trustLevel === trust);
     if (verified) all = all.filter((c) => c.stats && c.stats.verified);
     const last = (v, dir = 1) => (v === null || v === undefined ? -Infinity * dir : v);          // masters without the figure go to the end
     const by = { followers: (a, b) => b.followers - a.followers, profit: (a, b) => last(b.stats && b.stats.trades ? b.stats.profit : null) - last(a.stats && a.stats.trades ? a.stats.profit : null),
-      winrate: (a, b) => last(b.stats && b.stats.winRate) - last(a.stats && a.stats.winRate), risk: (a, b) => (a.stats && a.stats.riskScore ? a.stats.riskScore : 99) - (b.stats && b.stats.riskScore ? b.stats.riskScore : 99),
+      winrate: (a, b) => last(b.stats && b.stats.winRate) - last(a.stats && a.stats.winRate), trust: (a, b) => (b.stats && b.stats.trustScore ? b.stats.trustScore : 0) - (a.stats && a.stats.trustScore ? a.stats.trustScore : 0),
       rating: (a, b) => last(b.rating) - last(a.rating) || b.reviews - a.reviews, new: (a, b) => b.since - a.since };
     all.sort((a, b) => ((by[sort] || by.followers)(a, b) || 0) || b.followers - a.followers || a.since - b.since || a.id - b.id);
     const o = Math.max(0, Math.floor(Number(offset)) || 0);
@@ -282,7 +282,7 @@ export class CopySocial {
     const p = this.profiles.get(m); if (!p || !p.master) return null;
     const l = this.ledger, card = this.#card(m, viewer, 30), win = { d7: 7, d30: 30, d90: 90, all: 0 }, stats = {}, curves = {};
     if (l) for (const [k, d] of Object.entries(win)) { stats[k] = l.stats(m, d); curves[k] = l.curve(m, d, 40); }
-    return { ...card, bio: p.master.bio || '', maxFollowers: p.master.maxFollowers || 0, stats: l ? stats : null, curves, risk: l ? l.risk(m) : null, info: l ? l.info(m) : null, recent: l ? l.recent(m, 10) : [],
+    return { ...card, bio: p.master.bio || '', maxFollowers: p.master.maxFollowers || 0, stats: l ? stats : null, curves, trust: l ? l.trust(m) : null, info: l ? l.info(m) : null, recent: l ? l.recent(m, 10) : [],
       reviewList: this.reviewsOf(m, 5), canReview: this.canReview(viewer, m), myReview: (() => { const r = this.reviews.get(key(viewer, m)); return r ? { stars: r.stars, text: r.text } : null; })(),
       share: `copy_${m}`, paused: !!(this.follows.get(key(viewer, m)) || {}).paused };
   }
