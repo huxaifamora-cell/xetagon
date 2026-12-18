@@ -824,11 +824,19 @@ const BAR_TAB_ICON = {   // Posts = field radio mast (orders broadcast from comm
   copy: '<path d="M5 8l7-5 7 5M5 14l7-5 7 5M5 20l7-5 7 5"/>',
 };
 let bLinks = null;   // the channel / group links (fetched once)
+// Social links (Community page, under the Telegram tags): shown only when the owner has set the address (SOCIAL_*_URL).
+const SOCIALS = [
+  ['facebook', 'Facebook', '<path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z"/>'],
+  ['x', 'X (Twitter)', '<path d="M4 4h4.5l11.5 16h-4.5z"/><path d="M4.5 20l6.3-7.1M13.2 11.1L19.5 4"/>'],
+  ['tiktok', 'TikTok', '<path d="M9 12a4 4 0 104 4V4a5 5 0 005 5"/>'],
+  ['youtube', 'YouTube', '<path d="M22.5 6.4a2.8 2.8 0 00-1.9-2C18.9 4 12 4 12 4s-6.9 0-8.6.4a2.8 2.8 0 00-1.900 2A29 29 0 001 11.700a29 29 0 00.500 5.300A2.800 2.800 0 003.400 19c1.700.5 8.600.5 8.600.5s6.900 0 8.600-.5a2.800 2.800 0 001.900-2 29 29 0 00.500-5.300 29 29 0 00-.500-5.300z"/><path d="M9.800 15l5.700-3.300L9.800 8.500z"/>'],
+];
 const BAR_GUIDE_ICON = '<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 21V5"/>';
-// HOME is the first page: three dog tags (Xtrader, Copy trading, Rank), the same three as the primary menus on the bottom bar. Tapping the XETAGON title comes back here.
+// HOME is the first page: four dog tags (Xtrader, Copy trading, Community, Rank), the same four as the primary menus on the bottom bar. Tapping the XETAGON title comes back here.
 const HOME_TAGS = [
   ['station', 'Xtrader', 'Your own trades from the bot', '#3B82F6', '<path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="3.5"/><path d="M6 6l2 2M18 6l-2 2M6 18l2-2M18 18l-2-2"/>'],
   ['copy', 'Copy trading', 'Masters and followers', '#60A5FA', '<circle cx="12" cy="12" r="1.6"/><path d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/><path transform="rotate(120 12 12)" d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/><path transform="rotate(240 12 12)" d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/>'],
+  ['barracks', 'Community', 'Telegram and social links', '#7BB5FC', '<path d="M5 11a4 4 0 018 0v1H5zM4 12h10M9 7V5.5"/><path d="M13.5 18v-1a3.2 3.2 0 013.2-3.2h.6A3.2 3.2 0 0120.5 17v1"/><path d="M15.3 10.5a2.2 2.2 0 014.4 0v.8h-4.4z"/><path d="M3 19.5h8"/>'],
   ['rank', 'Rank', 'Your level and progress', '#93C5FD', '<path d="M5 9l7 4 7-4M5 14l7 4 7-4M5 4l7 4 7-4"/>'],
 ];
 function renderHome() {
@@ -838,7 +846,7 @@ function renderHome() {
   view.querySelectorAll('.cs-tg').forEach(b => b.onclick = () => { if (b.dataset.k === 'rank') rkSub = null; setTab(b.dataset.k); });
 }
 document.getElementById('tname').addEventListener('click', () => { if (tab !== 'home') setTab('home'); });
-// Xtrader (web/station.js), Copy trading (web/copy.js) and Rank are the three primary menus on the bottom bar.
+// Xtrader (web/station.js), Copy trading (web/copy.js), Community and Rank are the four primary menus on the bottom bar.
 // While Xtrader is open, its own four tabs take the place of the bottom bar (Back leads Home, where the three tags are).
 function renderStation() {
   CopyTab.unmount();
@@ -855,13 +863,15 @@ async function renderBarracks() {
   if (!bLinks) { try { bLinks = (await api('/api/me')).links || {}; } catch { bLinks = {}; } }
   const links = bLinks, ico = (d) => `<svg class="cs-i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const tile = (k, icon, name, desc, col, badge = '') => `<button type="button" class="cs-tg" style="--c:${col}" data-k="${k}"><i class="cs-tg-hole"></i>${badge ? `<em class="cs-tg-bdg" data-bdg="${k}">${badge}</em>` : ''}<span class="cs-tg-in"><span class="cs-tg-ic">${ico(icon)}</span><b>${name}</b><small>${desc}</small></span></button>`;      // one card per door, the same metal as the Terminal and Copy Trading tags
+  const socs = SOCIALS.filter(([k]) => links[k]), soc = socs.length ? `<p class="cs-lab">Follow us</p><div class="cm-soc">${socs.map(([k, name, d]) => `<button type="button" class="cm-s" data-soc="${k}" aria-label="${name}" title="${name}">${ico(d)}</button>`).join('')}</div>` : '';
   view.innerHTML = `<div class="cs-wrap"><div class="cs"><h2 class="cs-t1">Community</h2><p class="cs-t2">Where to, soldier?</p>
-    <div class="cs-tgs">${links.channel ? tile('channel', BARRACKS_ICON.channel, 'Trade Desk', 'Orders from Home', '#8FD14F', 'LIVE') : ''}${links.group ? tile('group', BARRACKS_ICON.group, 'Community', 'Talk with the troops', '#E3C16A') : ''}${tile('guide', BAR_GUIDE_ICON, 'Trading Guide', 'Chapters, PDF and exams', '#6FA8DC')}</div></div></div>`;
+    <div class="cs-tgs">${links.channel ? tile('channel', BARRACKS_ICON.channel, 'Trade Desk', 'Orders from Home', '#8FD14F', 'LIVE') : ''}${links.group ? tile('group', BARRACKS_ICON.group, 'Community', 'Talk with the troops', '#E3C16A') : ''}${tile('guide', BAR_GUIDE_ICON, 'Trading Guide', 'Chapters, PDF and exams', '#6FA8DC')}</div>${soc}</div></div>`;
   view.querySelectorAll('.cs-tg').forEach(b => b.onclick = () => {
     const k = b.dataset.k;
     if (k === 'guide') { setTab('guide'); return; }
     const u = links[k]; tg && tg.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank');
   });
+  view.querySelectorAll('[data-soc]').forEach(b => b.onclick = () => { const u = links[b.dataset.soc]; tg && tg.openLink ? tg.openLink(u) : window.open(u, '_blank', 'noopener'); });
 }
 // ------------------------------------------------------------ study guide
 function renderGuide() {
