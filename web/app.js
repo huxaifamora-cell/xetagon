@@ -846,9 +846,8 @@ function renderStation() {
   Station.mount(document.getElementById('chost'));
 }
 function renderCopyOps() {
-  document.body.classList.add('nav-off');   // Copy trading has no bottom bar: it has its own back arrow, and Back leads Home
   view.innerHTML = '<div id="chost"></div>';
-  CopyTab.mount(document.getElementById('chost'), { onExit: () => setTab('home') });   // going back from the Copy home returns to Home
+  CopyTab.mount(document.getElementById('chost'), { onExit: () => setTab('home') });   // Back from the first Copy screen returns to Home
 }
 // Community opens on three dog tags (Trade Desk and Community open Telegram, Trading Guide is a page here). The Trading Guide has an on-screen Back to the tags; the bottom bar keeps the main menu.
 async function renderBarracks() {

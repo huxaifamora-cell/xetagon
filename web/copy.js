@@ -84,28 +84,35 @@ const CopyTab = (() => {
   const bindBack = () => { if (tg && tg.BackButton) { tg.BackButton.offClick(backH); tg.BackButton.onClick(backH); tg.BackButton.show(); } };
   const unbindBack = () => { if (tg && tg.BackButton) { tg.BackButton.offClick(backH); tg.BackButton.hide(); } };
 
-  // Primary nav (every screen except the home hub): Discover, Portfolio, Profile, Settings. The open section gets a sub menu row where it has pages of its own.
+  // Primary nav = the bottom bar, the same PageNav Xtrader uses: Discover, Portfolio, Profile, Settings. Where a section has pages of its own they sit in a sub bar just above it (the same bar style as Xtrader's Positions / Orders / History).
   const NAV = [['discover', 'scope', 'Discover'], ['portfolio', 'pulse', 'Portfolio'], ['me', 'id', 'Profile'], ['settings', 'bolt', 'Settings']];
   const SUBS = {
-    portfolio: [['ops', 'Open copies'], ['follows', 'Masters I copy'], ['ops-recent', 'Copy history']],
-    me: [['m-hub', 'Master profile'], ['f-hub', 'Follower profile']],
+    portfolio: [['ops', 'Open'], ['follows', 'Masters'], ['ops-recent', 'History']],
+    me: [['m-hub', 'Master'], ['f-hub', 'Follower']],
     settings: [['set-acct', 'Account'], ['set-trade', 'Trading'], ['alerts', 'Alerts'], ['set-safe', 'Safety'], ['set-help', 'Help']],
   };
-  const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols'] };
-  const SEC_PRE = { discover: ['p-symbols'], portfolio: ['e-', 's-', 'x-'], me: ['m-'], settings: ['set-', 'help-', 'alert-', 'sym-', 'p-'] };
+  const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm', 'p-symbols'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols', 'admin'] };
+  const SEC_PRE = { portfolio: ['e-', 's-', 'x-'], me: ['m-'], settings: ['set-', 'help-', 'alert-', 'sym-', 'p-'] };
   const SUB_OF = { ops: ['ops'], follows: ['follows', 'hub', 'mode', 'e-', 's-', 'x-'], 'ops-recent': ['ops-recent'], 'm-hub': ['m-hub', 'm-'], 'f-hub': ['f-hub'], 'set-acct': ['set-acct', 'accounts', 'roles'], 'set-trade': ['set-trade', 'set-defaults', 'symbols', 'sym-', 'p-'], alerts: ['alerts', 'alert-'], 'set-safe': ['set-safe'], 'set-help': ['set-help', 'help-'] };
   const hit = (n, list) => list.some((x) => (x.endsWith('-') ? n.startsWith(x) : n === x));
-  const secOf = (n) => { if (n === 'p-symbols') return 'discover'; const k = Object.keys(SEC_OF); return k.find((s) => SEC_OF[s].includes(n)) || k.find((s) => s !== 'discover' && hit(n, SEC_PRE[s])) || ''; };
+  const secOf = (n) => { const k = Object.keys(SEC_OF); return k.find((x) => SEC_OF[x].includes(n)) || k.find((x) => hit(n, SEC_PRE[x] || [])) || 'discover'; };
   const subOf = (n, sec) => ((SUBS[sec] || []).find(([id]) => hit(n, SUB_OF[id] || [id])) || [''])[0];
-  const navBar = (name) => {
-    if (name === 'home' || name === 'admin') return '';
+  let navOn = false;
+  const subBarPlace = () => { const bar = document.getElementById('cpSubBar'), nav = document.getElementById('tabs'); if (!bar) return; bar.style.bottom = (nav ? nav.offsetHeight : 0) + 'px'; document.body.style.setProperty('--subh', bar.offsetHeight + 'px'); };
+  const hideSubBar = () => { const bar = document.getElementById('cpSubBar'); if (bar) bar.remove(); document.body.style.removeProperty('--subh'); window.removeEventListener('resize', subBarPlace); };
+  function syncNav(name) {
     const sec = secOf(name), subs = SUBS[sec], sub = subs ? subOf(name, sec) : '';
-    return `<nav class="cs-nav" aria-label="Copy trading">${NAV.map(([id, ic, t]) => `<button type="button" data-nav="${id}" class="${id === sec ? 'on' : ''}"${id === sec ? ' aria-current="page"' : ''}>${ico(ic)}<span>${t}</span></button>`).join('')}</nav>`
-      + (subs ? `<div class="cs-subnav" role="tablist">${subs.map(([id, t]) => `<button type="button" role="tab" data-nav="${sec}" data-sub="${id}" class="${id === sub ? 'on' : ''}" aria-selected="${id === sub ? 'true' : 'false'}">${t}</button>`).join('')}</div>` : '');
-  };
-  // Open a section from the nav: the stack becomes Home > section (> sub page), so Back still walks up one level.
+    if (!navOn) { PageNav.set(NAV.map(([k, ic, t]) => [k, t, IC[ic]]), sec, (k) => navTo(k)); navOn = true; } else PageNav.active(sec);
+    let bar = document.getElementById('cpSubBar');
+    if (!subs) return hideSubBar();
+    if (!bar) { bar = document.createElement('div'); bar.id = 'cpSubBar'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Pages in this section'); document.body.appendChild(bar); window.addEventListener('resize', subBarPlace); }
+    bar.innerHTML = subs.map(([id, t], i) => `<button type="button" data-sub="${id}" class="${id === sub ? 'on' : ''}" style="--c:${TGC[(i + 2) % TGC.length]}" aria-pressed="${id === sub}"><span>${t.toUpperCase()}</span></button>`).join('');
+    bar.querySelectorAll('[data-sub]').forEach((b) => b.onclick = () => navTo(sec, b.dataset.sub));
+    subBarPlace();
+  }
+  // Open a section from the bar: its own page first, then (from the sub bar) one of its pages. Back goes up one level, and from a section's top page leaves to Home, as in Xtrader.
   function navTo(sec, sub) {
-    stopPoll(); msg = ''; stack = [{ name: 'home', params: {} }, { name: sec, params: {} }];
+    stopPoll(); msg = ''; stack = [{ name: sec, params: {} }];
     if (sub && sub !== sec) stack.push({ name: sub, params: {} });
     window.scrollTo(0, 0); render();
   }
@@ -113,23 +120,22 @@ const CopyTab = (() => {
   function frame(o) {
     const right = o.right || (o.step ? `<span class="cs-step">${o.step}</span>` : '');
     return `<div class="cs"><div class="cs-top"><button class="cs-back" id="cback" aria-label="Back">${ico('back')}</button><span class="cs-sect">${o.sect || 'COPY TRADING'}</span><span class="cs-right">${right}</span></div>
-      ${o.nav || ''}${o.title ? `<h2 class="cs-t1">${o.title}</h2>` : ''}${o.sub ? `<p class="cs-t2">${o.sub}</p>` : ''}<p class="cs-msg" id="cmsg"${msg ? '' : ' style="display:none"'}>${esc(msg)}</p>
+      ${o.title ? `<h2 class="cs-t1">${o.title}</h2>` : ''}${o.sub ? `<p class="cs-t2">${o.sub}</p>` : ''}<p class="cs-msg" id="cmsg"${msg ? '' : ' style="display:none"'}>${esc(msg)}</p>
       <div class="cs-body" id="cbody">${o.body || ''}</div>${o.foot ? `<div class="cs-foot" id="cfoot">${o.foot}</div>` : ''}</div>`;
   }
   async function render() {
     if (!host || !host.isConnected) { unbindBack(); return; }
     const my = ++seq, s = cur(), def = S[s.name];
     if (onDepth) onDepth(stack.length);
-    if (!def) return go('home', {}, true);
+    if (!def) return go('discover', {}, true);
     try { if (!me) await loadMe(); } catch (e) { host.innerHTML = `<p class="down">${esc(e.message)}</p>`; return; }
     let data = null;
     if (def.load) { try { data = await def.load(s.params); } catch (e) { msg = e.message; data = null; } }
     if (my !== seq || !host.isConnected) return;
     const o = def.draw(s.params, data); if (!o) return;
-    o.nav = navBar(s.name);
     host.innerHTML = frame(o);
     bindBack(); wire(host);
-    host.querySelectorAll('[data-nav]').forEach((b) => b.onclick = () => navTo(b.dataset.nav, b.dataset.sub));
+    syncNav(s.name);
     const bk = document.getElementById('cback'); if (bk) bk.onclick = back;
     if (o.wire) o.wire(host, s.params, data);
   }
@@ -170,15 +176,7 @@ const CopyTab = (() => {
   const setRole = async (role, active, extra) => { const r = await call('/api/copy/role', { role, active, ...extra }); if (!r) return false; await loadMe(); return true; };
 
   // ================================================================ screens
-  // ---------------------------------------------------------------- home + discover
-  S.home = { draw() {
-    const nf = fl().length;
-    const off = me.engine === 'live' ? '' : note(me.engine === 'demo' ? 'Copying is in demo-only mode: copies are placed on demo accounts only.' : 'Trade copying is not switched on yet. You can follow masters and choose your rules now, and nothing is traded for you.');
-    const tg = (go, icon, name, sub, col, badge = '') => `<button type="button" class="cs-tg" style="--c:${col}" data-go="${go}" data-p="${P({})}"><i class="cs-tg-hole"></i>${badge ? `<em class="cs-tg-bdg">${badge}</em>` : ''}<span class="cs-tg-in"><span class="cs-tg-ic">${ico(icon)}</span><b>${name}</b><small>${sub}</small></span></button>`;      // one card per section, the same metal as the Cockpit tags
-    return { title: 'Copy Trading', sub: 'Follow a trader. Keep your own rules.',
-      body: `<div class="cs-tgs">${tg('discover', 'scope', 'Discover', 'Find masters to follow', '#8FD14F')}${tg('portfolio', 'pulse', 'Portfolio', nf ? `Following ${nf}` : 'Copies and money', '#E3C16A', me.pendingOffers ? String(me.pendingOffers) : '')}${tg('me', 'id', 'Profile', 'Master and follower', '#6FA8DC')}${tg('settings', 'bolt', 'Settings', 'Account, trading, help', '#B28DDB')}${me.admin ? tg('admin', 'shield', 'Admin', 'Copy engine status', '#E39A5A') : ''}</div>` + off };
-  } };
-
+  // ---------------------------------------------------------------- discover (the first screen; Portfolio, Profile and Settings are on the bottom bar)
   function mcard(m) {
     const st = m.stats || {}, pos = (st.profit || 0) >= 0;
     const act = m.you ? '' : m.following ? `<button class="cs-btn ghost" data-go="hub" data-p="${P({ m: m.id })}">Rules ${ico('chev')}</button>`
@@ -197,7 +195,7 @@ const CopyTab = (() => {
     draw(p, list) {
       const masters = ctOnly(list ? list.masters : []), nfil = [F.risk, F.style, F.fav, F.verified].filter(Boolean).length;
       return { sect: 'COPY TRADING · FIND', title: 'Discover masters', sub: `Sorted by ${SORTS.find((x) => x[0] === F.sort)[1].toLowerCase()}`,
-        body: `<div class="cs-search"><span class="cs-sq">${ico('search')}<input id="cq" type="search" placeholder="Search a master" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(F.q)}"></span><button class="cs-fb" data-go="filter" aria-label="Filters">${ico('filter')}${nfil ? `<b>${nfil}</b>` : ''}</button></div>`
+        body: (me.engine === 'live' ? '' : note(me.engine === 'demo' ? 'Copying is in demo-only mode: copies are placed on demo accounts only.' : 'Trade copying is not switched on yet. You can follow masters and choose your rules now, and nothing is traded for you.')) + `<div class="cs-search"><span class="cs-sq">${ico('search')}<input id="cq" type="search" placeholder="Search a master" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(F.q)}"></span><button class="cs-fb" data-go="filter" aria-label="Filters">${ico('filter')}${nfil ? `<b>${nfil}</b>` : ''}</button></div>`
           + (masters.length ? masters.map(mcard).join('') + (list.next ? '<p class="cs-hint">Showing the first 25. Search to narrow it down.</p>' : '') : '<p class="cs-empty">No masters match. Change the search or the filters.</p>'),
         wire(root) {
           const inp = root.querySelector('#cq'); inp.onkeydown = (e) => { if (e.key === 'Enter') { F.q = inp.value; render(); } }; inp.onsearch = () => { F.q = inp.value; render(); };
@@ -336,7 +334,7 @@ const CopyTab = (() => {
     const r = await call('/api/copy/follow', { master: m }); if (!r) return render();
     if (r.pending) { ls.set('cpyKit' + m, JSON.stringify({ account })); msg = 'Request sent. You will get a message when they answer.'; }
     else { await applyFollow(m, account); msg = 'You are following. Copies start on your demo account unless you chose live.'; }
-    await loadMe(); stack = [{ name: 'home', params: {} }, { name: 'portfolio', params: {} }, { name: 'follows', params: {} }]; render();
+    await loadMe(); stack = [{ name: 'portfolio', params: {} }, { name: 'follows', params: {} }]; render();
   }
   async function applyPendingKits() {        // a follow request that was approved since: give it the account chosen at the time
     for (const f of fl()) { const k = ls.get('cpyKit' + f.master); if (!k) continue; ls.del('cpyKit' + f.master); try { const v = JSON.parse(k); await applyFollow(f.master, v.account); await loadMe(); } catch { /* skip */ } }
@@ -388,7 +386,7 @@ const CopyTab = (() => {
       body: tile('s-method', { m: p.m }, 'scope', 'Trade size', esc(sizeSum(f))) + tile('x-list', { m: p.m }, 'flag', 'Exits', esc(exitSum(f))) + tile('p-list', { m: p.m }, 'shield', 'Protection', esc(guardSum(G())))
         + tile('mode', { m: p.m }, 'id', 'Copy mode', `${f.mode === 'auto' ? 'Auto-copy' : 'Manual copy'}, ${f.account === 'live' ? 'Live' : 'Demo'}`) + tile('e-list', { m: p.m }, 'bolt', 'More options', 'Symbols, reverse, limits'),
       foot: btn('Unfollow', { id: 'funf', cls: 'ghost' }),
-      wire(root) { root.querySelector('#funf').onclick = () => ask('Unfollow this master?', async () => { if (await call('/api/copy/unfollow', { master: p.m })) { await loadMe(); stack = [{ name: 'home', params: {} }, { name: 'portfolio', params: {} }, { name: 'follows', params: {} }]; render(); } }); } };
+      wire(root) { root.querySelector('#funf').onclick = () => ask('Unfollow this master?', async () => { if (await call('/api/copy/unfollow', { master: p.m })) { await loadMe(); stack = [{ name: 'portfolio', params: {} }, { name: 'follows', params: {} }]; render(); } }); } };
   } };
   S.mode = { draw(p) {
     const f = folOf(p.m); if (!f) return gone; const { locked, ok, dm } = liveState();
@@ -740,7 +738,8 @@ const CopyTab = (() => {
         + tile('set-trade', {}, 'scope', 'Trading', g.symbolsOnly ? `Symbol filter on, ${(g.symbols || []).length} switched on` : 'Symbols, protection, defaults')
         + tile('alerts', {}, 'bell', 'Alerts', 'Telegram messages')
         + tile('set-safe', {}, 'shield', 'Safety', allPaused ? 'All copying is paused' : 'Pause all, confirmations')
-        + tile('set-help', {}, 'flag', 'Help', 'Guide, glossary, report a problem')) };
+        + tile('set-help', {}, 'flag', 'Help', 'Guide, glossary, report a problem')
+        + (me.admin ? tile('admin', {}, 'shield', 'Admin', 'Copy engine status') : '')) };
   } };
   S['set-acct'] = { draw() {
     const mm = me.master;
@@ -1111,7 +1110,7 @@ const CopyTab = (() => {
       foot: btn(`${ico('share')}Share my page`, { id: 'mshare', cls: 'ghost' }) + lnk('Switch off the master role', 'moff'),
       wire(root) {
         root.querySelector('#mshare').onclick = async () => { try { const p = await api('/api/copy/master?id=' + me.id); share(p.shareUrl, me.name); } catch (e) { flash(e.message); } };
-        root.querySelector('#moff').onclick = () => ask('Switch off the master role? Followers stay linked but nothing is copied from you.', async () => { if (await setRole('master', false)) { stack = [{ name: 'home', params: {} }, { name: 'me', params: {} }]; render(); } });
+        root.querySelector('#moff').onclick = () => ask('Switch off the master role? Followers stay linked but nothing is copied from you.', async () => { if (await setRole('master', false)) { stack = [{ name: 'me', params: {} }]; render(); } });
       } };
   } };
   S['m-page'] = { draw() {
@@ -1224,12 +1223,12 @@ const CopyTab = (() => {
     // onExit: called when the person goes back from the Copy Trading home (Community shows its own home then)
     mount(h, opts = {}) {
       stopPoll(); host = h; onExit = opts.onExit || null; onDepth = opts.onDepth || null; msg = ''; me = null; seq++; win = 'd' + F.days;
-      stack = [{ name: 'home', params: {} }];
+      stack = [{ name: 'discover', params: {} }];
       if (pending !== null) { stack.push({ name: 'profile', params: { id: pending } }); pending = null; }
-      host.innerHTML = '<p class="mut">Loading...</p>'; render();
+      navOn = false; host.innerHTML = '<p class="mut">Loading...</p>'; render();
     },
     openMaster(id) { pending = Number.isInteger(id) ? id : null; },       // a shared link: the next mount opens that master's page
-    unmount() { stopPoll(); unbindBack(); host = null; },
+    unmount() { const was = !!host; stopPoll(); unbindBack(); host = null; if (was) { hideSubBar(); if (navOn) PageNav.clear(); } navOn = false; },
     goBack() { if (host && host.isConnected) back(); },                       // the browser / phone Back (app.js)
   };
 })();

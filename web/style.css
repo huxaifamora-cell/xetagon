@@ -1063,13 +1063,11 @@ button.ot.on{background:color-mix(in srgb,var(--c) 42%,var(--inner));box-shadow:
 .ct-bar span{flex:1;min-width:0}.ct-bar .btn{flex:none;min-height:40px;padding:8px 14px;font-size:13px}
 .ct-x{flex:none;background:none;border:0;color:#e9cf9a;font-size:24px;line-height:1;padding:4px 8px;min-height:40px}
 
-/* Copy trading primary nav: Discover, Portfolio, Profile, Settings, with a sub menu row under the open section */
-.cs-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 10px;border:1px solid var(--edge);background:var(--inner)}
-.cs-nav button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 2px 9px;min-width:0;border:0;background:none;color:var(--hint);font:500 11px var(--mono);letter-spacing:.5px;text-transform:uppercase;cursor:pointer}
-.cs-nav button+button{border-left:1px solid var(--edge)}
-.cs-nav button .cs-i{width:20px;height:20px}
-.cs-nav button.on{background:var(--chipbg);color:var(--chipfg);box-shadow:inset 0 -3px 0 var(--gold)}
-.cs-subnav{display:flex;gap:8px;margin:0 0 14px;padding-bottom:2px;overflow-x:auto;scrollbar-width:none}
-.cs-subnav::-webkit-scrollbar{display:none}
-.cs-subnav button{flex:0 0 auto;padding:9px 13px;border:1px solid var(--edge);background:var(--inner);color:var(--fg);font:500 13px var(--mono);cursor:pointer}
-.cs-subnav button.on{background:var(--chipbg);border-color:var(--tan);color:var(--chipfg);box-shadow:inset 0 -3px 0 var(--gold)}
+/* Copy trading: the primary nav is the bottom bar (PageNav, as in Xtrader); a section's pages sit in a sub bar above it, styled like Xtrader's */
+#stSubBar,#cpSubBar{position:fixed;left:0;right:0;z-index:5;display:flex;gap:6px;padding:6px max(10px,calc((100vw - 760px)/2 + 10px));background:var(--inner);border-top:1px solid var(--edge)}
+#cpSubBar button{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 4px;border-radius:999px;color:var(--fg);font:700 12px var(--head);letter-spacing:1px;background:var(--card);border:1.5px solid color-mix(in srgb,var(--c) 55%,transparent);-webkit-tap-highlight-color:transparent}
+#cpSubBar button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cpSubBar button.on{background:color-mix(in srgb,var(--c) 40%,var(--inner));border-color:var(--c)}
+#cpSubBar button:active{filter:brightness(.9)}
+.cs-body{padding-bottom:var(--subh,0px)}
+.cs-foot{bottom:calc(64px + var(--subh,0px))}
