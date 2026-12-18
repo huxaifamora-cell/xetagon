@@ -84,36 +84,20 @@ const CopyTab = (() => {
   const bindBack = () => { if (tg && tg.BackButton) { tg.BackButton.offClick(backH); tg.BackButton.onClick(backH); tg.BackButton.show(); } };
   const unbindBack = () => { if (tg && tg.BackButton) { tg.BackButton.offClick(backH); tg.BackButton.hide(); } };
 
-  // Primary nav = the bottom bar, the same PageNav Xtrader uses: Discover, Portfolio, Profile, Settings. Where a section has pages of its own they sit in a sub bar just above it (the same bar style as Xtrader's Positions / Orders / History).
+  // Primary nav = the bottom bar, the same PageNav Xtrader uses: Discover, Portfolio, Profile, Settings. Each section's own page is its submenu (cards for its pages).
   const NAV = [['discover', 'scope', 'Discover'], ['portfolio', 'pulse', 'Portfolio'], ['me', 'id', 'Profile'], ['settings', 'bolt', 'Settings']];
-  const SUBS = {
-    portfolio: [['ops', 'Open'], ['follows', 'Masters'], ['ops-recent', 'History']],
-    me: [['m-hub', 'Master'], ['f-hub', 'Follower']],
-    settings: [['set-acct', 'Account'], ['set-trade', 'Trading'], ['alerts', 'Alerts'], ['set-safe', 'Safety'], ['set-help', 'Help']],
-  };
   const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm', 'p-symbols'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols', 'admin'] };
   const SEC_PRE = { portfolio: ['e-', 's-', 'x-'], me: ['m-'], settings: ['set-', 'help-', 'alert-', 'sym-', 'p-'] };
-  const SUB_OF = { ops: ['ops'], follows: ['follows', 'hub', 'mode', 'e-', 's-', 'x-'], 'ops-recent': ['ops-recent'], 'm-hub': ['m-hub', 'm-'], 'f-hub': ['f-hub'], 'set-acct': ['set-acct', 'accounts', 'roles'], 'set-trade': ['set-trade', 'set-defaults', 'symbols', 'sym-', 'p-'], alerts: ['alerts', 'alert-'], 'set-safe': ['set-safe'], 'set-help': ['set-help', 'help-'] };
   const hit = (n, list) => list.some((x) => (x.endsWith('-') ? n.startsWith(x) : n === x));
   const secOf = (n) => { const k = Object.keys(SEC_OF); return k.find((x) => SEC_OF[x].includes(n)) || k.find((x) => hit(n, SEC_PRE[x] || [])) || 'discover'; };
-  const subOf = (n, sec) => ((SUBS[sec] || []).find(([id]) => hit(n, SUB_OF[id] || [id])) || [''])[0];
   let navOn = false;
-  const subBarPlace = () => { const bar = document.getElementById('cpSubBar'), nav = document.getElementById('tabs'); if (!bar) return; bar.style.bottom = (nav ? nav.offsetHeight : 0) + 'px'; document.body.style.setProperty('--subh', bar.offsetHeight + 'px'); };
-  const hideSubBar = () => { const bar = document.getElementById('cpSubBar'); if (bar) bar.remove(); document.body.style.removeProperty('--subh'); window.removeEventListener('resize', subBarPlace); };
   function syncNav(name) {
-    const sec = secOf(name), subs = SUBS[sec], sub = subs ? subOf(name, sec) : '';
+    const sec = secOf(name);
     if (!navOn) { PageNav.set(NAV.map(([k, ic, t]) => [k, t, IC[ic]]), sec, (k) => navTo(k)); navOn = true; } else PageNav.active(sec);
-    let bar = document.getElementById('cpSubBar');
-    if (!subs) return hideSubBar();
-    if (!bar) { bar = document.createElement('div'); bar.id = 'cpSubBar'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Pages in this section'); document.body.appendChild(bar); window.addEventListener('resize', subBarPlace); }
-    bar.innerHTML = subs.map(([id, t], i) => `<button type="button" data-sub="${id}" class="${id === sub ? 'on' : ''}" style="--c:${TGC[(i + 2) % TGC.length]}" aria-pressed="${id === sub}"><span>${t.toUpperCase()}</span></button>`).join('');
-    bar.querySelectorAll('[data-sub]').forEach((b) => b.onclick = () => navTo(sec, b.dataset.sub));
-    subBarPlace();
   }
-  // Open a section from the bar: its own page first, then (from the sub bar) one of its pages. Back goes up one level, and from a section's top page leaves to Home, as in Xtrader.
-  function navTo(sec, sub) {
+  // Open a section from the bar. Back goes up one level, and from a section's top page leaves to Home, as in Xtrader.
+  function navTo(sec) {
     stopPoll(); msg = ''; stack = [{ name: sec, params: {} }];
-    if (sub && sub !== sec) stack.push({ name: sub, params: {} });
     window.scrollTo(0, 0); render();
   }
 
@@ -1228,7 +1212,7 @@ const CopyTab = (() => {
       navOn = false; host.innerHTML = '<p class="mut">Loading...</p>'; render();
     },
     openMaster(id) { pending = Number.isInteger(id) ? id : null; },       // a shared link: the next mount opens that master's page
-    unmount() { const was = !!host; stopPoll(); unbindBack(); host = null; if (was) { hideSubBar(); if (navOn) PageNav.clear(); } navOn = false; },
+    unmount() { const was = !!host; stopPoll(); unbindBack(); host = null; if (was && navOn) PageNav.clear(); navOn = false; },
     goBack() { if (host && host.isConnected) back(); },                       // the browser / phone Back (app.js)
   };
 })();
