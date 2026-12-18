@@ -126,6 +126,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     res.end(body);
   };
 
+  const webUrl = (u) => (/^https:\/\/[^\s"'<>]+$/.test(u || '') ? u : '');       // a social link is shown only when it is a plain https address
   function serveFile(res, file, cache) {
     let st;
     try { st = statSync(file); } catch { st = null; }
@@ -342,7 +343,8 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (path === '/api/link/accounts' && req.method === 'GET') return json(res, 200, link.enabled ? await link.report(user.id) : { enabled: false });
     if (path === '/api/link/unlink' && req.method === 'POST') return json(res, 200, { ok: link.unlink(user.id), note: 'Also revoke the app in your Deriv account settings.' });
     if (path === '/api/me' && req.method === 'GET') return json(res, 200, { me: store.upsertUser(user.id, user.first_name || ''), concepts: ALL_CONCEPTS, private_types: PRIVATE_TYPES, general_types: GENERAL_TYPES,
-      links: { group: /^https:\/\/t\.me\//.test(cfg.groupUrl || '') ? cfg.groupUrl : '', channel: /^https:\/\/t\.me\//.test(cfg.channelUrl || '') ? cfg.channelUrl : '' } });
+      links: { group: /^https:\/\/t\.me\//.test(cfg.groupUrl || '') ? cfg.groupUrl : '', channel: /^https:\/\/t\.me\//.test(cfg.channelUrl || '') ? cfg.channelUrl : '',
+        facebook: webUrl(cfg.socialFacebookUrl), x: webUrl(cfg.socialXUrl), tiktok: webUrl(cfg.socialTiktokUrl), youtube: webUrl(cfg.socialYoutubeUrl) } });
     if (path === '/api/me/settings' && req.method === 'POST') {
       store.upsertUser(user.id, user.first_name || '');
       const b = await readJson(req);
