@@ -1,4 +1,4 @@
-// COCKPIT (Terminal > Cockpit): place buy / sell trades on your own linked cTrader account, from the bot's setups or by hand.
+// XTRADER (formerly Cockpit): place buy / sell trades on your own linked cTrader account, from the bot's setups or by hand.
 // Four tabs, named like the rest of the app:  ARSENAL (instruments + live prices + the order ticket)  ·  INTEL (chart + a small market analysis, the SORK page for symbols the bot reads)
 // ·  OPERATIONS (open positions, pending orders, history)  ·  SERVICE PROFILE (your cTrader account figures and link).
 // Everything real happens on the server (server/ctraderdesk.js): this file only draws screens and asks. Uses api(), esc(), chart(), openSymbol(), setTab(), tg and CTraderAcct from the other files (called later, so load order does not matter).
@@ -63,18 +63,18 @@ const Station = (() => {
   const unlinked = () => `<div class="card st-empty"><h4>Not linked</h4><p class="small">Link your cTrader account to use Xtrader. You sign in on cTrader's own page. To place trades, link with the trading permission.</p><div class="row"><button class="btn" data-ctlink>LINK CTRADER</button></div></div>`;
   const wireGo = (root) => root.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go(b.dataset.go));
 
-  // ---- Back (Telegram's button, the browser / phone Back): inside the order ticket, picker or Ops sub-screens it steps back one screen; on any of the four Cockpit tabs it returns to the Terminal page.
+  // ---- Back (Telegram's button, the browser / phone Back): inside the order ticket, picker or Ops sub-screens it steps back one screen; on any of the four Xtrader tabs it leaves the app.
   const subOpen = () => scr || picking || tk || prPage || (tabk === 'operations' && opsOpen);
-  const backH = () => { if (!alive()) return; if (subOpen()) back(); else { termSub = null; Station.unmount(); renderCopyOps(); } };
+  const backH = () => { if (!alive()) return; if (subOpen()) back(); else if (tg) tg.close(); };
   const bindBack = () => { if (tg && tg.BackButton) { tg.BackButton.offClick(backH); tg.BackButton.onClick(backH); tg.BackButton.show(); } };
-  const unbindBack = () => { if (alive()) bindBack(); else if (tg && tg.BackButton) { tg.BackButton.offClick(backH); tg.BackButton.hide(); } };   // while the Cockpit is open the Back button stays on (it leads to the Terminal page)
+  const unbindBack = () => { if (alive()) bindBack(); else if (tg && tg.BackButton) { tg.BackButton.offClick(backH); tg.BackButton.hide(); } };   // while the Cockpit is open the Back button stays on (on its top screens it leaves the app)
   function back() { if (tk && !scr && !picking) { tk = null; ckRefresh = null; unbindBack(); tell(''); return go('intel'); } if (prPage && !scr && !picking) { prPage = null; unbindBack(); return go('profile'); } if (tabk === 'operations' && opsOpen && !scr && !picking) { if (opsTab === 'positions' && posOpen) posOpen = false; else if (opsTab === 'history' && histOpen) histOpen = false; else opsOpen = false; ed = null; opSel = null; opAll = false; unbindBack(); return go('operations'); } scr = null; picking = false; unbindBack(); tell(''); go(tabk); }
 
   // ---------------------------------------------------------------- frame
   function frame() {
     host.innerHTML = `<div class="st"><div class="st-acct" id="stAcct"></div>
       <p class="st-msg" id="stMsg" style="display:none"></p><div id="stBody"><p class="mut">Loading...</p></div></div>`;
-    PageNav.set(TABS.map(([k, n]) => [k, n, IC[k]]), tabk, (k) => { scr = null; picking = false; tk = null; prPage = null; opsOpen = false; posOpen = false; histOpen = false; opSel = null; opAll = false; unbindBack(); go(k); }, { label: 'Terminal', go: () => { termSub = null; Station.unmount(); renderCopyOps(); } });   // the four tabs take the place of the main menu
+    PageNav.set(TABS.map(([k, n]) => [k, n, IC[k]]), tabk, (k) => { scr = null; picking = false; tk = null; prPage = null; opsOpen = false; posOpen = false; histOpen = false; opSel = null; opAll = false; unbindBack(); go(k); }, { label: 'Main', go: () => PageNav.clear() });   // the four tabs take the place of the main menu
   }
   function drawAcct() {
     const el = document.getElementById('stAcct'); if (!el) return;

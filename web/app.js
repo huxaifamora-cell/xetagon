@@ -24,7 +24,7 @@ const view = document.getElementById('view');
   document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
   document.addEventListener('click', (e) => { if (swallow && e.target.closest && e.target.closest('.sct-tg')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 })();
-let tab = 'copy', termSub = null, symReturn = null, current = null, timer = null, tf = 'h1', concept = '', symConcept = '', kSub = 'K';
+let tab = 'station', symReturn = null, current = null, timer = null, tf = 'h1', concept = '', symConcept = '', kSub = 'K';
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json',
@@ -48,7 +48,6 @@ document.getElementById('tabs').addEventListener('click', e => {
   if (b.dataset.tab === 'symbols') { radarSub = 'radar'; wlOpen = false; }   // tapping Radar always opens the radar scope (the Watchlist is opened from the tab under it)
   if (b.dataset.tab === 'rank') rkSub = null;   // tapping Rank always opens the four cards first
   if (b.dataset.tab === 'alerts') alTab = null;   // tapping Alerts always opens the two cards first
-  if (b.dataset.tab === 'copy') termSub = null;   // tapping Terminal always opens the Terminal page first; no sub-menu opens until one is picked
   setTab(b.dataset.tab);
 });
 // PAGE NAV: a page (the Cockpit is the first) puts ITS OWN menu on the bottom bar, in the place of the main menu, while it is open.
@@ -69,31 +68,29 @@ const PageNav = (() => {
 })();
 // A page's own sub-menu on the bottom bar. 'Main' brings the primary menu back without leaving the page.
 const subNav = (items, active, pick) => PageNav.set(items, active, pick, { label: 'Main', go: () => PageNav.clear() });
-// BACK on the Terminal tab: Cockpit -> Terminal page -> main menu (Radar). Telegram's Back button and the browser / phone Back both follow this path.
-// Copy trading and the Cockpit steer their own sub-screens; this only covers the Terminal page itself and the browser history.
-let termShownAt = 0;
-const termBackH = () => { if (tab === 'copy' && !termSub && Date.now() - termShownAt > 400 && tg) tg.close(); };   // the 400 ms guard: the same tap that just came back from the Cockpit must not also leave the Terminal page   // Terminal page: Back leaves for the main menu
+// BACK on Xtrader and Copy trading (the first two menus): Telegram's Back button and the browser / phone Back step back inside the page, and leave the app from its top screen.
+// Each page steers its own sub-screens; this only keeps one history entry while either page is open, so the browser / phone Back stays inside the app.
+const isMenuPage = (t) => t === 'station' || t === 'copy';
 let termHist = false, skipPop = 0;
-function termHistSync(t) {   // one history entry while the Terminal tab is open, so the browser / phone Back stays inside the app
-  if (t === 'copy' && !termHist) { history.pushState({ bj: 'term' }, ''); termHist = true; }
-  else if (t !== 'copy' && termHist) { termHist = false; skipPop++; history.back(); }
+function termHistSync(t) {
+  if (isMenuPage(t) && !termHist) { history.pushState({ bj: 'term' }, ''); termHist = true; }
+  else if (!isMenuPage(t) && termHist) { termHist = false; skipPop++; history.back(); }
 }
 window.addEventListener('popstate', () => {
   if (skipPop) { skipPop--; return; }
   if (!termHist) return;
   termHist = false;                                                       // that entry is used up
-  if (!termSub && tg) tg.close();                                        // Terminal page -> main menu
-  else if (termSub === 'station') Station.goBack();                       // Cockpit -> its previous screen, or the Terminal page
-  else CopyTab.goBack();                                                  // Copy trading -> its previous screen, or the Terminal page
-  if (tab === 'copy') { history.pushState({ bj: 'term' }, ''); termHist = true; }
+  if (tab === 'station') Station.goBack();                                // Xtrader -> its previous screen, or leave the app
+  else if (tab === 'copy') CopyTab.goBack();                              // Copy trading -> its previous screen, or leave the app
+  if (isMenuPage(tab)) { history.pushState({ bj: 'term' }, ''); termHist = true; }
 });
 function setTab(t) {
   termHistSync(t);
   PageNav.clear(); tab = t; current = null; liveCtx = null; clearInterval(timer); symReturn = null; Station.unmount();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === (t === 'guide' ? 'barracks' : t)));
-  if (tg) { tg.BackButton.offClick(wlBackH); tg.BackButton.offClick(symBack); tg.BackButton.offClick(alBackH); tg.BackButton.offClick(rkBackH); tg.BackButton.offClick(termBackH); tg.BackButton.hide(); }   // symBack must come off too, or it stays on the Back button after a symbol page and fires on every later Back
+  if (tg) { tg.BackButton.offClick(wlBackH); tg.BackButton.offClick(symBack); tg.BackButton.offClick(alBackH); tg.BackButton.offClick(rkBackH); tg.BackButton.hide(); }   // symBack must come off too, or it stays on the Back button after a symbol page and fires on every later Back
   Radar.unmount();
-  ({ symbols: renderSymbols, alerts: renderAlerts, guide: renderGuide, copy: renderCopyOps, barracks: renderBarracks, rank: renderRank })[t]();
+  ({ symbols: renderSymbols, alerts: renderAlerts, guide: renderGuide, station: renderStation, copy: renderCopyOps, barracks: renderBarracks, rank: renderRank })[t]();
 }
 
 // ------------------------------------------------------------ symbols
@@ -193,11 +190,11 @@ function openSymbol(id) {
 // Back from a symbol page: to the Alerts / Radar tab, or to wherever it was opened from (the Cockpit sets symReturn).
 function symBack() {
   if (symReturn) { const f = symReturn; symReturn = null; clearInterval(timer); current = null; liveCtx = null; if (tg) { tg.BackButton.offClick(symBack); tg.BackButton.hide(); } f(); return; }
-  setTab('copy');
+  setTab('station');
 }
 // TRADE on a symbol page: open this instrument's cockpit chart (Analysis) in the Cockpit.
 function symTrade(v) {   // the cockpit opens, no ticket and nothing pre-filled
-  Station.queue(v.name); termSub = 'station'; symReturn = null; clearInterval(timer); current = null; liveCtx = null; setTab('copy');
+  Station.queue(v.name); symReturn = null; clearInterval(timer); current = null; liveCtx = null; setTab('station');
 }
 let showAlerts = false, showDetails = false;          // which sections of the mini menu are open
 let liveCtx = null;                                   // {id, tf, sig} of the page that is currently drawn
@@ -824,29 +821,16 @@ const BAR_TAB_ICON = {   // Posts = field radio mast (orders broadcast from comm
 };
 let bLinks = null;   // the channel / group links (fetched once)
 const BAR_GUIDE_ICON = '<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 21V5"/>';
-// The Terminal tab (web/copy.js and web/station.js) opens on its own page first, then has exactly two sub-menus: Cockpit (your own trades from the bot) and Copy Trading. Going back from either one returns to the Terminal page.
-// The sub-menu is only shown on the Copy home (not inside a Copy flow, where the screen has its own back button).
-const TERM_SUBS = [
-  ['station', 'Xtrader', '<path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="3.5"/><path d="M6 6l2 2M18 6l-2 2M6 18l2-2M18 18l-2-2"/>'],
-  ['copy', 'Copy trading', '<circle cx="12" cy="12" r="1.6"/><path d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/><path transform="rotate(120 12 12)" d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/><path transform="rotate(240 12 12)" d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/>'],
-];
-function renderCopyOps() {
-  // The Terminal page comes first: two doors, Cockpit and Copy trading. Nothing opens until the person picks one (termSub is null here).
-  if (!termSub) {
-    CopyTab.unmount(); Station.unmount(); PageNav.clear();
-    const door = ([k, name, ic], desc, col) => `<button type="button" class="cs-tg" style="--c:${col}" data-k="${k}"><i class="cs-tg-hole"></i><span class="cs-tg-in"><span class="cs-tg-ic"><svg class="cs-i" viewBox="0 0 24 24" aria-hidden="true">${ic}</svg></span><b>${name}</b><small>${desc}</small></span></button>`;      // one card per menu, the same metal as the Copy Trading tags
-    view.innerHTML = `<div class="cs-wrap"><div class="cs"><h2 class="cs-t1">Terminal</h2><p class="cs-t2">Pick your post.</p><div class="cs-tgs">${door(TERM_SUBS[0], 'Your own trades from the bot', '#8FD14F')}${door(TERM_SUBS[1], 'Masters and followers', '#E3C16A')}</div></div></div>`;
-    view.querySelectorAll('.cs-tg').forEach(b => b.onclick = () => { termSub = b.dataset.k; renderCopyOps(); });
-    termShownAt = Date.now(); if (tg) { tg.BackButton.offClick(termBackH); tg.BackButton.onClick(termBackH); tg.BackButton.show(); }   // Back on the Terminal page returns to the main menu
-    return;
-  }
-  if (tg) tg.BackButton.offClick(termBackH);   // a sub-menu is open: it steers Back itself
-  // Copy trading / Cockpit sit on the bottom bar. Inside the station, its own four tabs take over (its first button comes back to the Terminal page).
-  subNav(TERM_SUBS, termSub, k => { if (termSub === k) return; termSub = k; CopyTab.unmount(); Station.unmount(); renderCopyOps(); });
+// Xtrader (web/station.js), Copy trading (web/copy.js) and Rank are the three primary menus on the bottom bar. No Terminal page in between.
+// While Xtrader is open, its own four tabs take the place of the bottom bar (its first button, Main, brings the primary menu back).
+function renderStation() {
+  CopyTab.unmount();
   view.innerHTML = '<div id="chost"></div>';
-  const host = document.getElementById('chost');
-  if (termSub === 'station') Station.mount(host);
-  else CopyTab.mount(host, { onExit: () => { termSub = null; renderCopyOps(); } });   // going back from the Copy home returns to the Terminal page
+  Station.mount(document.getElementById('chost'));
+}
+function renderCopyOps() {
+  view.innerHTML = '<div id="chost"></div>';
+  CopyTab.mount(document.getElementById('chost'), { onExit: () => { if (tg) tg.close(); } });   // going back from the Copy home leaves the app
 }
 // Community opens on three dog tags (Trade Desk and Community open Telegram, Trading Guide is a page here). The Trading Guide has an on-screen Back to the tags; the bottom bar keeps the main menu.
 async function renderBarracks() {
@@ -881,9 +865,9 @@ const link = new URLSearchParams(location.search).get('p') || new URLSearchParam
 const [q, lc] = link.split('_');
 // A shared master link (?copy=12 or the Telegram start parameter copy_12) opens that master's page in the Copy Trading tab.
 const copyLink = new URLSearchParams(location.search).get('copy') || (/^copy_(\d+)$/.exec(link) || [])[1];
-if (copyLink && Number.isInteger(Number(copyLink))) { CopyTab.openMaster(Number(copyLink)); termSub = 'copy'; setTab('copy'); }
+if (copyLink && Number.isInteger(Number(copyLink))) { CopyTab.openMaster(Number(copyLink)); setTab('copy'); }
 else if (q) {
   if (lc === 'QML' || lc === 'ADV') { symConcept = 'K'; kSub = lc; } else if (['S', 'O', 'R', 'K'].includes(lc)) symConcept = lc;
   openSymbol(q);
-} else setTab('copy');
+} else setTab('station');
 rkCheckIn().then(() => { if (link.split('_').length === 5) rkAlertOpen(link); });
