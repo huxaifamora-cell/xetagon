@@ -1,7 +1,16 @@
-/* Xetagon brand: candle green, candle red and white on black */
-:root{--bg:#000;--fg:#fff;--hint:#9A9AA5;--link:#4DF08C;--btn:#00A843;--btnfg:#fff;--card:#111114;--edge:#2A2A31;--inner:#08080A;
---tan:#3A3A44;--gold:#fff;--up:#00C853;--down:#E31E16;--chipbg:#1C1C21;--chipfg:#fff;--head:'Inter',-apple-system,'Segoe UI',Roboto,sans-serif}
-header{background:#000;min-height:0;border-bottom:1px solid var(--edge)}
+/* Xetagon brand: royal violet accent. Candle green and candle red stay as up/down. */
+:root{--bg:#0B0A12;--fg:#EEEAF8;--hint:#9C96B5;--link:#A78BFA;--btn:#8B5CF6;--btnfg:#fff;--card:#15131F;--edge:#272336;--inner:#0E0C16;
+--tan:#3A3450;--gold:#C4B5FD;--up:#00C853;--down:#E31E16;--chipbg:#1E1A2E;--chipfg:#EEEAF8;--plate:rgba(11,10,18,.86);--head:'Inter',-apple-system,'Segoe UI',Roboto,sans-serif}
+html{background:var(--bg)}
+header{background:#0B0A12;min-height:0;border-bottom:1px solid var(--edge)}
 #title{background:none;border:0}
 #tname{display:inline-flex;align-items:center;justify-content:center;gap:2px;letter-spacing:.14em}
 #tname img{height:1.7em;width:auto;border-radius:0}
+/* violet glow instead of the old green one */
+.xpbar div{box-shadow:0 0 8px rgba(139,92,246,.45)}
+.mbar i{background:linear-gradient(90deg,#6D44D6,var(--btn));box-shadow:0 0 8px rgba(139,92,246,.4)}
+/* old olive dividers and rings become violet-grey */
+.cs-r,.cs-g,.cs-sumr,.st-row,.st-f{border-color:var(--edge)}
+.cs-sg>div{border-color:var(--edge)}
+.dt-in{stroke:var(--tan)}.cs-dt-in{border-color:var(--tan)}.dtl .arow:after{border-color:var(--tan)}
+.dt-rb.ro,.cs-dt-rb.ro{background:var(--tan);fill:var(--tan)}
