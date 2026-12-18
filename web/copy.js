@@ -221,6 +221,14 @@ const CopyTab = (() => {
     if (q('fpause')) q('fpause').onclick = async () => { if (await call('/api/copy/pause', { master: d.id, paused: !d.paused })) refresh(); };
     if (q('funf')) q('funf').onclick = () => ask('Cancel your request?', async () => { if (await call('/api/copy/unfollow', { master: d.id })) refresh(); });
   }
+  // Public profile strip: the master's belt (ninja mask + belt name) and how many followers he has.
+  const profRank = (d) => {
+    const n = Math.max(0, Math.floor(Number(d.rank) || 0)), nm = n && typeof BELTS !== 'undefined' ? BELTS[n - 1] : 'No belt yet', col = n && typeof beltTxt === 'function' ? beltTxt(n) : 'var(--hint)';
+    const f = Math.max(0, Math.floor(Number(d.followers) || 0)), cell = 'flex:1;display:flex;align-items:center;gap:10px;justify-content:center;padding:6px 4px';
+    return `<div class="cs-prk" style="display:flex;align-items:center;margin:10px 0;border-top:1px solid var(--edge);border-bottom:1px solid var(--edge)">
+      <div style="${cell}">${n ? ninja(n, 34) : ''}<span style="display:flex;flex-direction:column;line-height:1.2"><small style="font-size:10px;letter-spacing:1.5px;color:var(--hint)">RANK</small><b style="color:${col}">${esc(nm)}</b></span></div>
+      <div style="${cell};border-left:1px solid var(--edge)"><span style="display:flex;flex-direction:column;line-height:1.2;text-align:center"><small style="font-size:10px;letter-spacing:1.5px;color:var(--hint)">FOLLOWERS</small><b>${f}${d.maxFollowers ? `<small style="color:var(--hint)"> / ${d.maxFollowers}</small>` : ''}</b></span></div></div>`;
+  };
   S.profile = { load: loadProf, draw(p, d) {
     if (!d) return gone;
     const st = d.stats ? d.stats[win] : null, i = d.info || {}, r = trustOf(d.trust), ru = d.rules || {};
@@ -228,7 +236,8 @@ const CopyTab = (() => {
     const pos = st && st.profit >= 0;
     return { sect: 'COPY TRADING · MASTER', title: '',
       right: `<button class="cs-ico${d.fav ? ' on' : ''}" id="pstar" aria-label="Favourite">${ico('star')}</button><button class="cs-ico" id="pshare" aria-label="Share">${ico('share')}</button>`,
-      body: `<div class="cs-hero"><div class="cs-plate">${avatar('lg')}<span><b>${ninja(d.rank, 30)}${esc(d.name)}</b><small>${i.verified ? '<i class="up">&#10003; VERIFIED</i> &nbsp;' : ''}${esc(((d.style ? STYLES[d.style] : '') + ' ' + symShort(d.symbols)).trim().toUpperCase())}</small></span></div></div>
+      body: `<div class="cs-hero"><div class="cs-plate">${avatar('lg')}<span><b>${esc(d.name)}</b><small>${i.verified ? '<i class="up">&#10003; VERIFIED</i> &nbsp;' : ''}${esc(((d.style ? STYLES[d.style] : '') + ' ' + symShort(d.symbols)).trim().toUpperCase())}</small></span></div></div>
+        ${profRank(d)}
         ${d.headline ? `<p class="cs-sum">${esc(d.headline)}</p>` : ''}
         ${st && st.trades ? `<div class="cs-big ${pos ? 'up' : 'down'}">${money(st.profit)}<small>USD &middot; ${WINS.find((w) => w[0] === win)[1]}</small></div>${curve((d.curves || {})[win])}` : '<div class="cs-big mut">No trades<small>in this period</small></div>'}
         <div class="cs-rk"><span>TRUST</span>${r ? `${meter(r.n)}<b class="${r.level === 'high' ? 'up' : r.level === 'low' ? 'down' : ''}">${r.n}/10 ${esc(r.level.toUpperCase())}</b>` : '<em>not enough closed trades</em>'}</div>
