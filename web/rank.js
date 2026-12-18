@@ -24,4 +24,5 @@ async function renderRank() {
     + BELTS.map((b, k) => `<div class="card" style="display:flex;align-items:center;gap:12px;opacity:${k < n ? 1 : .55}">${belt(k + 1, 34)}<b style="flex:1">${b}</b><span class="mono">${money(BELT_USD[k])}</span></div>`).join('');
 }
 // Parts of the app still call these; there are no drills or exams any more.
+const syncFloor = () => rkCheckIn();   // after linking an account, re-check the belt now
 const rkAlertOpen = () => {}, rkGuideHook = () => {}, rkGuideBar = () => '', renderQuizMenu = () => {}, alertBadges = () => '';
