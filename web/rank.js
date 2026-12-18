@@ -6,11 +6,11 @@ const BELT_COL = ['#FFFFFF', '#FFD400', '#FF8A00', '#00C853', '#1E6BFF', '#8E44E
 let rkSub = null, rkSent = '';
 const rkBackH = () => setTab('home');
 // The belt is the katana ninja (web/ninja.png, used as a mask) filled with the belt colour. Black belts are black with a light edge and one gold stripe per dan.
-const belt = (n, w = 56) => { const c = BELT_COL[n - 1] || '#111', dan = Math.max(0, n - 7), sz = Math.round(w * 1.6);
+const belt = (n, w = 56) => { const c = n ? BELT_COL[n - 1] || '#111' : '#8A8F98', dan = Math.max(0, n - 7), sz = Math.round(w * 1.6);
   return `<span class="ninja${n > 7 ? ' blk' : ''}" style="--c:${c};width:${sz}px;height:${sz}px" aria-hidden="true"><b></b>${dan ? `<u>${'<i></i>'.repeat(dan)}</u>` : ''}</span>`; };
 async function rk() { let r = {}; try { r = await api('/api/rank/floor'); } catch { /* not linked or offline */ } return { n: Math.floor(Number(r.xp) || 0), usd: r.usd }; }
 function rkHeader(n) {
-  const el = document.getElementById('hrank'); if (el) el.innerHTML = n ? `${belt(n, 24)}<b class="hr">${BELTS[n - 1]}</b>` : '';
+  const el = document.getElementById('hrank'); if (el) el.innerHTML = `${belt(n, 24)}<b class="hr">${n ? BELTS[n - 1] : 'No belt yet'}</b>`;
   const key = String(n); if (key !== rkSent) { rkSent = key; api('/api/rank', { method: 'POST', body: JSON.stringify({ r: n, b: null }) }).catch(() => {}); }
 }
 async function rkCheckIn() { rkHeader((await rk()).n); }
@@ -19,7 +19,7 @@ async function renderRank() {
   const { n, usd } = await rk(); if (tab !== 'rank') return; rkHeader(n);
   const money = v => '$' + Number(v).toLocaleString('en-US'), next = BELT_USD[n];
   const pct = next && usd != null ? Math.min(100, Math.max(0, usd / next * 100)) : 0;
-  view.innerHTML = `<div class="card" style="text-align:center">${n ? belt(n, 90) : ''}<h3>${n ? BELTS[n - 1] : 'No belt yet'}</h3>
+  view.innerHTML = `<div class="card" style="text-align:center">${belt(n, 90)}<h3>${n ? BELTS[n - 1] : 'No belt yet'}</h3>
     <p class="small">${usd == null ? 'Link a live account to verify your balance.' : 'Live balance: ' + money(usd)}</p>
     ${next ? `<div style="background:var(--inner);height:8px"><div style="background:var(--up);height:8px;width:${pct}%"></div></div><p class="small">${BELTS[n]} at ${money(next)}</p>` : '<p class="small">You hold the highest belt.</p>'}</div>`
     + BELTS.map((b, k) => `<div class="card" style="display:flex;align-items:center;gap:12px;opacity:${k < n ? 1 : .55}">${belt(k + 1, 34)}<b style="flex:1">${b}</b><span class="mono">${money(BELT_USD[k])}</span></div>`).join('');
