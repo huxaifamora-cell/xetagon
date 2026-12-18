@@ -11,7 +11,7 @@ const Station = (() => {
     profile: '<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="9.5" r="2.4"/><path d="M8 17a4 4 0 018 0M9 6h6"/>',
     back: '<path d="M15 5l-7 7 7 7"/>',
   };
-  const TABS = [['arsenal', 'Markets'], ['intel', 'Analysis'], ['operations', 'Ops'], ['profile', 'Profile']];
+  const TABS = [['arsenal', 'Markets'], ['intel', 'Charts'], ['operations', 'Trades'], ['profile', 'Profile']];
   const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
   const TFS = ['m1', 'm5', 'm15', 'm30', 'h1', 'h4', 'd1'];
   // the account badge icons: Demo = a practice target, Live = a shield with a pulse line (real money)
@@ -60,7 +60,7 @@ const Station = (() => {
   const tell = (t) => { flashMsg = t; const el = document.getElementById('stMsg'); if (el) { el.textContent = t; el.style.display = t ? '' : 'none'; } };
   const acctRow = () => { const a = ((st && st.accounts) || []).filter((x) => x.live === (env === 'live')); return a.find((x) => String(x.id) === String(acct)) || a[0] || null; };
   const canTrade = () => !!(st && st.canTrade);
-  const unlinked = () => `<div class="card st-empty"><h4>Not linked</h4><p class="small">Link your cTrader account to use the Cockpit. You sign in on cTrader's own page. To place trades, link with the trading permission.</p><div class="row"><button class="btn" data-ctlink>LINK CTRADER</button></div></div>`;
+  const unlinked = () => `<div class="card st-empty"><h4>Not linked</h4><p class="small">Link your cTrader account to use Xtrader. You sign in on cTrader's own page. To place trades, link with the trading permission.</p><div class="row"><button class="btn" data-ctlink>LINK CTRADER</button></div></div>`;
   const wireGo = (root) => root.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go(b.dataset.go));
 
   // ---- Back (Telegram's button, the browser / phone Back): inside the order ticket, picker or Ops sub-screens it steps back one screen; on any of the four Cockpit tabs it returns to the Terminal page.
@@ -684,13 +684,13 @@ const Station = (() => {
     bindBack();
     const live = prPage === 'live', active = env === 'live', head = `<div class="st-bar"><button class="st-back" id="prBk" aria-label="Back">${svg('back')}</button><b>${live ? 'LIVE ACCOUNT' : 'DEMO ACCOUNT'}</b></div>`;
     const bk = () => { const x = document.getElementById('prBk'); if (x) x.onclick = () => back(); };
-    if (!st.linked) { body().innerHTML = `${head}${tagsSvg(null, false)}<div class="card st-empty"><h4>Not linked</h4><p class="small">Link your cTrader account to trade from the Cockpit.</p><div class="row"><button class="btn" data-ctlink>LINK CTRADER</button></div></div>`; bk(); return; }
+    if (!st.linked) { body().innerHTML = `${head}${tagsSvg(null, false)}<div class="card st-empty"><h4>Not linked</h4><p class="small">Link your cTrader account to trade from Xtrader.</p><div class="row"><button class="btn" data-ctlink>LINK CTRADER</button></div></div>`; bk(); return; }
     const a = acctOf(live), other = active ? 'demo' : 'live';
     body().innerHTML = `${head}<div id="prTags">${tagsSvg(a, true, live)}</div>${a ? '' : `<p class="small st-lab" style="text-align:center">No ${live ? 'live' : 'demo'} account on this login.</p>`}
-      <p class="small st-lab" style="text-align:center">The Cockpit is on your <b>${active ? 'LIVE' : 'DEMO'}</b> account.</p>
+      <p class="small st-lab" style="text-align:center">Xtrader is on your <b>${active ? 'LIVE' : 'DEMO'}</b> account.</p>
       <div class="row"><button class="btn${other === 'live' ? '' : ' ghost'}" id="prSwitch">SWITCH TO ${other.toUpperCase()} ACCOUNT</button><button class="btn ghost" id="prHide" aria-pressed="${hideBal}">${hideBal ? 'SHOW BALANCE' : 'HIDE BALANCE'}</button></div>`;
     bk(); odoRoll(body());
-    document.getElementById('prSwitch').onclick = () => { const go2 = () => setEnv(other); if (other === 'live') ask('Switch the Cockpit to your LIVE account? Orders will use real money.', go2); else go2(); };   // the only place the account type changes
+    document.getElementById('prSwitch').onclick = () => { const go2 = () => setEnv(other); if (other === 'live') ask('Switch Xtrader to your LIVE account? Orders will use real money.', go2); else go2(); };   // the only place the account type changes
     document.getElementById('prHide').onclick = () => { setHide(!hideBal); go(tabk); };
     every(async () => {                                                            // the balance refreshes every 10 seconds: the digits roll to the new figure
       if (!alive() || tabk !== 'profile' || scr || !prPage) return; await loadState(); const x = acctOf(live); drawAcct();

@@ -429,7 +429,7 @@ function ctlPillsWire(root, o) {
   const sym = root.querySelector('[data-cp="sym"]'), tfb = root.querySelector('[data-cp="tf"]');
   if (tfb) tfb.onclick = () => ctlSheet(o.tfs.map((t) => [t, t.toUpperCase(), t === o.tf()]), o.pickTf);
   if (sym) sym.onclick = async () => {
-    try { ctlSheet(await o.symbols(), o.pickSym, o.more, 'No favourites to show here. Star a symbol in the Cockpit to add it.'); }
+    try { ctlSheet(await o.symbols(), o.pickSym, o.more, 'No favourites to show here. Star a symbol in Xtrader to add it.'); }
     catch (e) { ctlSheet([], () => {}, o.more, e.message); }
   };
 }
@@ -827,7 +827,7 @@ const BAR_GUIDE_ICON = '<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 21V5"/
 // The Terminal tab (web/copy.js and web/station.js) opens on its own page first, then has exactly two sub-menus: Cockpit (your own trades from the bot) and Copy Trading. Going back from either one returns to the Terminal page.
 // The sub-menu is only shown on the Copy home (not inside a Copy flow, where the screen has its own back button).
 const TERM_SUBS = [
-  ['station', 'Cockpit', '<path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="3.5"/><path d="M6 6l2 2M18 6l-2 2M6 18l2-2M18 18l-2-2"/>'],
+  ['station', 'Xtrader', '<path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="3.5"/><path d="M6 6l2 2M18 6l-2 2M6 18l2-2M18 18l-2-2"/>'],
   ['copy', 'Copy trading', '<circle cx="12" cy="12" r="1.6"/><path d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/><path transform="rotate(120 12 12)" d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/><path transform="rotate(240 12 12)" d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/>'],
 ];
 function renderCopyOps() {

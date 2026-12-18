@@ -185,7 +185,7 @@ const Trade = (() => {
     const a = acctRow(), ro = readOnly(), d = ins, side = draft && draft.side, liveEnv = env === 'live';
     let h = '';
     if (liveEnv) h += `<p class="st-warn tr-line">${live() ? 'LIVE ACCOUNT: orders use real money.' : 'LIVE is view-only here: this server only allows trading on demo.'}</p>`;
-    else if (ro) h += '<p class="small tr-line">Read-only link: you can see prices and trades, but not trade. Allow trading in the Cockpit (Service profile).</p>';
+    else if (ro) h += '<p class="small tr-line">Read-only link: you can see prices and trades, but not trade. Allow trading in Xtrader (Service profile).</p>';
     const lotsBox = `<span class="sct-step"><button type="button" data-l="-1" aria-label="Fewer lots">&minus;</button><input id="trLots" type="number" inputmode="decimal" step="${d.stepLots}" value="${lots}" placeholder="..." aria-label="Lots"><button type="button" data-l="1" aria-label="More lots">+</button></span>`;
     // the same buzzer section as the Cockpit chart (single click trading switch, lots, the red SELL and green BUY buzzers)
     h += `<div class="tr-sct"><span class="sct-lab">SINGLE CLICK TRADING</span><button type="button" class="sct-tg${sctOn ? ' on' : ''}" role="switch" aria-checked="${sctOn}" aria-label="Single click trading" data-t="sct"><span class="sct-knob"></span><i class="sct-on-t">ON</i><i class="sct-off-t">OFF</i></button>${sctOn ? `${lotsBox}<small>${liveEnv ? 'LIVE: ' : ''}a tap on SELL or BUY sends a market order at once.</small>` : ''}<small class="sct-note">${esc(sctNote)}</small></div>

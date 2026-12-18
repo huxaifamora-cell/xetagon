@@ -719,7 +719,7 @@ const CopyTab = (() => {
     return { sect: 'SETTINGS', title: 'Account settings', sub: 'Your accounts and roles.',
       body: row('Linked accounts', me.ctLinked ? (me.ctScope === 'trading' ? 'cTrader linked, can trade' : 'cTrader linked, read-only') : 'Link cTrader to copy trades', '', { go: 'accounts', chev: true })
         + row('Roles', `Follower ${me.follower ? 'on' : 'off'}, master ${mm ? 'on' : 'off'}`, '', { go: 'roles', chev: true })
-        + row('Hide balance', 'Shows dots instead of the figure, here and in the Cockpit', sw('hb', balHidden())),
+        + row('Hide balance', 'Shows dots instead of the figure, here and in Xtrader', sw('hb', balHidden())),
       wire(root) { root.querySelector('[data-f="hb"]').addEventListener('click', (e) => { ls.set('bj_stn_hidebal', e.currentTarget.classList.contains('on') ? '0' : '1'); render(); }); } };
   } };
   S['set-trade'] = { draw() {
