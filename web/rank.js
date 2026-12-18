@@ -23,7 +23,7 @@ async function renderRank() {
   view.innerHTML = `<div class="card" style="text-align:center">${belt(n, 90)}<h3 style="color:${beltTxt(n)}">${n ? BELTS[n - 1] : 'No belt yet'}</h3>
     <p class="small">${usd == null ? 'Link a live account to verify your balance.' : 'Live balance: ' + money(usd)}</p>
     ${next ? `<div style="background:var(--inner);height:8px"><div style="background:${beltTxt(n + 1)};height:8px;width:${pct}%"></div></div><p class="small">${BELTS[n]} at ${money(next)}</p>` : '<p class="small">You hold the highest belt.</p>'}</div>`
-    + BELTS.map((b, k) => `<div class="card" style="display:flex;align-items:center;gap:12px;">${belt(k + 1, 34)}<b style="flex:1;color:${beltTxt(k + 1)};opacity:${k < n ? 1 : .6}">${b}</b><span class="mono" style="color:${beltTxt(k + 1)};opacity:${k < n ? 1 : .6}">${money(BELT_USD[k])}</span></div>`).join('');
+    + BELTS.map((b, k) => `<div class="card" style="display:flex;align-items:center;gap:12px;">${belt(k + 1, 34)}<b style="flex:1;color:${beltTxt(k + 1)}">${b}</b><span class="mono" style="color:${beltTxt(k + 1)}">${money(BELT_USD[k])}</span></div>`).join('');
 }
 // Parts of the app still call these; there are no drills or exams any more.
 const syncFloor = () => rkCheckIn();   // after linking an account, re-check the belt now
