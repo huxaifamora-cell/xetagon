@@ -1,4 +1,4 @@
-// Cockpit desk: the person's own cTrader account, used from the app (Terminal > Cockpit).
+// Cockpit desk: the person's own cTrader account, used from the app (Xtrader).
 //   Arsenal (instruments + live prices), Intel (candles + a small analysis), Operations (open positions / pending orders / history), Service profile (account figures),
 //   and the trade actions: place an order, close, change stop loss / take profit, cancel / change a pending order.
 // It sits on top of CTraderLink (the login, the encrypted token, the app id) and talks to cTrader with the same CtSession as the rest of the app.

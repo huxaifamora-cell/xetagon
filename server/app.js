@@ -517,7 +517,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
       const shared = await sharedSymbols();
       if (shared) return json(res, 200, { symbols: shared.map(({ name, description, group, sub }) => ({ name, description, group, sub })) });
       if (!ctrader.enabled) return json(res, 503, { error: 'cTrader linking is not set up on this server yet.' });
-      return bad('The cTrader symbol list is not available yet. Link your cTrader account (Terminal, Profile, Linked accounts).');
+      return bad('The cTrader symbol list is not available yet. Link your cTrader account (Xtrader, Profile, Linked accounts).');
     }
     if (path === '/api/copy/masters' && get) {
       const q = new URL(req.url, 'http://x').searchParams;
@@ -599,8 +599,8 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
       return r.ok ? json(res, 200, { ...social.me(user.id), pending: !!r.pending }) : bad(r.reason); }
     if (path === '/api/copy/unfollow') return json(res, 200, { ok: social.unfollow(user.id, m), ...social.me(user.id) });
     if (path === '/api/copy/settings') {
-      if (b.mode === 'auto' && social.platformOf(m) === 'ctrader' && !ctrader.canTrade(user.id)) return bad('Link cTrader with the trading permission first (Terminal, Profile, Linked accounts) to use auto-copy.');
-      if (b.mode === 'auto' && social.platformOf(m) !== 'ctrader' && !linked()) return bad('Link your Deriv account first (Terminal, Profile, Linked accounts) to use auto-copy.');
+      if (b.mode === 'auto' && social.platformOf(m) === 'ctrader' && !ctrader.canTrade(user.id)) return bad('Link cTrader with the trading permission first (Xtrader, Profile, Linked accounts) to use auto-copy.');
+      if (b.mode === 'auto' && social.platformOf(m) !== 'ctrader' && !linked()) return bad('Link your Deriv account first (Xtrader, Profile, Linked accounts) to use auto-copy.');
       const r = social.setSettings(user.id, m, { mode: b.mode, stake: b.stake, account: b.account, maxOpen: b.maxOpen, sizing: b.sizing, scale: b.scale, paused: b.paused, symbolMode: b.symbolMode, symbols: b.symbols, skipAbove: b.skipAbove, reverse: b.reverse, stopTotal: b.stopTotal, risk: b.risk });
       return r.ok ? json(res, 200, social.me(user.id)) : bad(r.reason);
     }
