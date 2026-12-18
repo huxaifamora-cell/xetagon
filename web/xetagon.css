@@ -27,3 +27,8 @@ body.nav-off .ct-bar{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 .cm-s:active{filter:brightness(.9);transform:scale(.96)}
 /* four buttons on the main bar (Xtrader, Copy trading, Community, Rank): a little tighter so the longest label fits on a small phone */
 #tabs:not([data-page]) button{font-size:11px;letter-spacing:.8px;padding-left:2px;padding-right:2px}
+/* main bar widths: Community sits a little further from Copy trading, towards Rank */
+#tabs:not([data-page]) button[data-tab=station]{flex:.9}
+#tabs:not([data-page]) button[data-tab=copy]{flex:1.2}
+#tabs:not([data-page]) button[data-tab=barracks]{flex:1.1}
+#tabs:not([data-page]) button[data-tab=rank]{flex:.8}
