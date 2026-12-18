@@ -10,6 +10,16 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];   /
 const beltTxt = n => n > 7 ? '#E6E6E6' : n ? BELT_COL[n - 1] : '#8A8F98';   // label colour that matches the ninja (black belts: pale, black text would vanish on the dark page)
 const belt = (n, w = 56) => { const c = n ? BELT_COL[n - 1] || '#111' : '#8A8F98', dan = Math.max(0, n - 7), sz = Math.round(w * 1.6);
   return `<span class="ninja${n > 7 ? ' blk' : ''}" style="--c:${c};width:${sz}px;height:${sz}px" aria-hidden="true"><b></b>${dan ? `<u style="font-size:${Math.max(7, Math.round(sz * .17))}px">${ROMAN[dan - 1]}</u>` : ''}</span>`; };
+// Shareable ninja pictures (1080x1080 PNG, one per belt) live in web/ranks/, made for posting on social media.
+const RK_FILES = ['white-belt', 'yellow-belt', 'orange-belt', 'green-belt', 'blue-belt', 'purple-belt', 'brown-belt', 'black-belt-1', 'black-belt-2', 'black-belt-3', 'black-belt-4', 'black-belt-5', 'black-belt-6', 'black-belt-7', 'black-belt-8', 'black-belt-9', 'black-belt-10'];
+const rkPng = k => `belt-${String(k + 1).padStart(2, '0')}-${RK_FILES[k]}.png`;
+// Telegram's in-app browser ignores plain download links on many phones, so use its own download dialog when it has one.
+function rkDownload(file) {
+  const url = location.origin + '/static/ranks/' + file;
+  if (tg && tg.downloadFile && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0')) tg.downloadFile({ url, file_name: file });
+  else if (tg && tg.openLink) tg.openLink(url);
+  else { const a = document.createElement('a'); a.href = url; a.download = file; document.body.appendChild(a); a.click(); a.remove(); }
+}
 async function rk() { let r = {}; try { r = await api('/api/rank/floor'); } catch { /* not linked or offline */ } return { n: Math.floor(Number(r.xp) || 0), usd: r.usd }; }
 const rkEsc = t => String(t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 // the person's Telegram username (username when they have no first name), shown after the ninja in the belt colour
@@ -27,7 +37,12 @@ async function renderRank() {
   view.innerHTML = `<div class="card" style="text-align:center">${belt(n, 90)}<h3 style="color:${beltTxt(n)}">${n ? BELTS[n - 1] : 'No belt yet'}</h3>
     <p class="small">${usd == null ? 'Link a live account to verify your balance.' : 'Live balance: ' + money(usd)}</p>
     ${next ? `<div style="background:var(--inner);height:8px"><div style="background:${beltTxt(n + 1)};height:8px;width:${pct}%"></div></div><p class="small">${BELTS[n]} at ${money(next)}</p>` : '<p class="small">You hold the highest belt.</p>'}</div>`
-    + BELTS.map((b, k) => `<div class="card" style="display:flex;align-items:center;gap:12px;">${belt(k + 1, 34)}<b style="flex:1;color:${beltTxt(k + 1)}">${b}</b><span class="mono" style="color:${beltTxt(k + 1)}">${money(BELT_USD[k])}</span></div>`).join('');
+    + BELTS.map((b, k) => `<div class="card" style="display:flex;align-items:center;gap:12px;">${belt(k + 1, 34)}<b style="flex:1;color:${beltTxt(k + 1)}">${b}</b><span class="mono" style="color:${beltTxt(k + 1)}">${money(BELT_USD[k])}</span><button class="btn" data-dl="${k}" aria-label="Download ${b} picture" style="min-height:38px;padding:6px 12px">PNG</button></div>`).join('');
+  const dlAll = document.createElement('div'); dlAll.className = 'card'; dlAll.style.textAlign = 'center';
+  dlAll.innerHTML = '<p class="small">Download the ninja pictures to post on your social media.</p><button class="btn" data-dlall="1">Download all ranks (ZIP)</button>';
+  view.firstElementChild.after(dlAll);
+  view.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => rkDownload(rkPng(Number(b.dataset.dl))));
+  view.querySelector('[data-dlall]').onclick = () => rkDownload('xetagon-ninja-ranks.zip');
 }
 // Parts of the app still call these; there are no drills or exams any more.
 const syncFloor = () => rkCheckIn();   // after linking an account, re-check the belt now
