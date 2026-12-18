@@ -66,8 +66,6 @@ const PageNav = (() => {
     clear() { if (!h) return; h = null; delete nav.dataset.page; nav.innerHTML = main; nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === (tab === 'guide' ? 'barracks' : tab))); },
   };
 })();
-// A page's own sub-menu on the bottom bar. 'Main' brings the primary menu back without leaving the page.
-const subNav = (items, active, pick) => PageNav.set(items, active, pick, { label: 'Main', go: () => PageNav.clear() });
 // BACK, the same everywhere: Telegram's Back button and the browser / phone Back both take ONE step back, and the last step is Home.
 // Home -> leaves the app. Every other page steps back inside itself first (ticket, picker, list, master page...), then goes to Home.
 function appBack() {
@@ -91,7 +89,7 @@ window.addEventListener('popstate', () => {
   if (!atHome) ensureHist();                                        // at Home in a plain browser the next Back leaves the page
 });
 function setTab(t) {
-  ensureHist(); if (t !== 'copy') CopyTab.unmount();
+  ensureHist(); document.body.classList.remove('nav-off'); if (t !== 'copy') CopyTab.unmount();
   PageNav.clear(); tab = t; current = null; liveCtx = null; clearInterval(timer); symReturn = null; Station.unmount();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === (t === 'guide' ? 'barracks' : t)));
   if (tg) { tg.BackButton.offClick(wlBackH); tg.BackButton.offClick(symBack); tg.BackButton.offClick(alBackH); tg.BackButton.offClick(rkBackH); tg.BackButton.hide(); }   // symBack must come off too, or it stays on the Back button after a symbol page and fires on every later Back
@@ -841,13 +839,14 @@ function renderHome() {
 }
 document.getElementById('tname').addEventListener('click', () => { if (tab !== 'home') setTab('home'); });
 // Xtrader (web/station.js), Copy trading (web/copy.js) and Rank are the three primary menus on the bottom bar.
-// While Xtrader is open, its own four tabs take the place of the bottom bar (its first button, Main, brings the primary menu back).
+// While Xtrader is open, its own four tabs take the place of the bottom bar (Back leads Home, where the three tags are).
 function renderStation() {
   CopyTab.unmount();
   view.innerHTML = '<div id="chost"></div>';
   Station.mount(document.getElementById('chost'));
 }
 function renderCopyOps() {
+  document.body.classList.add('nav-off');   // Copy trading has no bottom bar: it has its own back arrow, and Back leads Home
   view.innerHTML = '<div id="chost"></div>';
   CopyTab.mount(document.getElementById('chost'), { onExit: () => setTab('home') });   // going back from the Copy home returns to Home
 }
