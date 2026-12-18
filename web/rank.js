@@ -4,7 +4,7 @@ const BELTS = ['White Belt', 'Yellow Belt', 'Orange Belt', 'Green Belt', 'Blue B
 const BELT_USD = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 20000, 35000, 50000, 100000, 250000, 500000, 1000000, 5000000, 10000000];
 const BELT_COL = ['#FFFFFF', '#FFD400', '#FF8A00', '#00C853', '#1E6BFF', '#8E44EC', '#8B5A2B'];
 let rkSub = null, rkSent = '';
-const rkBackH = () => setTab('station');
+const rkBackH = () => setTab('home');
 const belt = (n, w = 56) => { const c = BELT_COL[n - 1] || '#111', dan = Math.max(0, n - 7);   // black belts carry one gold stripe per dan
   let s = ''; for (let k = 0; k < dan; k++) s += `<rect x="${98 - k * 4}" y="11" width="2.5" height="14" fill="#E3C16A"/>`;
   return `<svg viewBox="0 0 120 36" width="${w * 2}" aria-hidden="true"><g fill="${c}" stroke="#777" stroke-width=".8"><rect x="2" y="11" width="116" height="14"/><path d="M52 25l-12 10h11l9-10zM68 25l12 10H69l-9-10z"/><rect x="50" y="8" width="20" height="20" rx="3"/></g>${s}</svg>`; };

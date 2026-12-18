@@ -63,11 +63,11 @@ const Station = (() => {
   const unlinked = () => `<div class="card st-empty"><h4>Not linked</h4><p class="small">Link your cTrader account to use Xtrader. You sign in on cTrader's own page. To place trades, link with the trading permission.</p><div class="row"><button class="btn" data-ctlink>LINK CTRADER</button></div></div>`;
   const wireGo = (root) => root.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go(b.dataset.go));
 
-  // ---- Back (Telegram's button, the browser / phone Back): inside the order ticket, picker or Ops sub-screens it steps back one screen; on any of the four Xtrader tabs it leaves the app.
+  // ---- Back (Telegram's button, the browser / phone Back): inside the order ticket, picker or Ops sub-screens it steps back one screen; on any of the four Xtrader tabs it returns to Home.
   const subOpen = () => scr || picking || tk || prPage || (tabk === 'operations' && opsOpen);
-  const backH = () => { if (!alive()) return; if (subOpen()) back(); else if (tg) tg.close(); };
+  const backH = () => { if (!alive()) return; if (subOpen()) back(); else setTab('home'); };
   const bindBack = () => { if (tg && tg.BackButton) { tg.BackButton.offClick(backH); tg.BackButton.onClick(backH); tg.BackButton.show(); } };
-  const unbindBack = () => { if (alive()) bindBack(); else if (tg && tg.BackButton) { tg.BackButton.offClick(backH); tg.BackButton.hide(); } };   // while the Cockpit is open the Back button stays on (on its top screens it leaves the app)
+  const unbindBack = () => { if (alive()) bindBack(); else if (tg && tg.BackButton) { tg.BackButton.offClick(backH); tg.BackButton.hide(); } };   // while the Cockpit is open the Back button stays on (on its top screens it returns to Home)
   function back() { if (tk && !scr && !picking) { tk = null; ckRefresh = null; unbindBack(); tell(''); return go('intel'); } if (prPage && !scr && !picking) { prPage = null; unbindBack(); return go('profile'); } if (tabk === 'operations' && opsOpen && !scr && !picking) { if (opsTab === 'positions' && posOpen) posOpen = false; else if (opsTab === 'history' && histOpen) histOpen = false; else opsOpen = false; ed = null; opSel = null; opAll = false; unbindBack(); return go('operations'); } scr = null; picking = false; unbindBack(); tell(''); go(tabk); }
 
   // ---------------------------------------------------------------- frame

@@ -14,3 +14,4 @@ header{background:#0B0A12;min-height:0;border-bottom:1px solid var(--edge)}
 .cs-sg>div{border-color:var(--edge)}
 .dt-in{stroke:var(--tan)}.cs-dt-in{border-color:var(--tan)}.dtl .arow:after{border-color:var(--tan)}
 .dt-rb.ro,.cs-dt-rb.ro{background:var(--tan);fill:var(--tan)}
+#tname{cursor:pointer}
