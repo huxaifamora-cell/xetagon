@@ -24,17 +24,18 @@ export function loadConfig() {
     // Direct link of the mini app (from BotFather /newapp), e.g. https://t.me/your_bot/app. Makes the alert button open the
     // mini app inside a group or channel, straight on the symbol. Without it the button opens the plain web address.
     miniAppLink: (e.MINIAPP_LINK || '').trim().replace(/\/+$/, ''),
-    // Links for the app's Community tab (t.me addresses of your community group and channel). A link left empty is not shown.
-    groupUrl: (e.BARRACKS_GROUP_URL || '').trim(),
-    channelUrl: (e.BARRACKS_CHANNEL_URL || '').trim(),
+    // Links for the app's Community tab (t.me addresses of your Telegram group and channel). A link left empty is not shown.
+    // The older names BARRACKS_GROUP_URL and BARRACKS_CHANNEL_URL still work if the new ones are not set.
+    groupUrl: (e.TELEGRAM_GROUP_URL || e.BARRACKS_GROUP_URL || '').trim(),
+    channelUrl: (e.TELEGRAM_CHANNEL_URL || e.BARRACKS_CHANNEL_URL || '').trim(),
     // Social pages shown as icons under the Telegram tags on the Community page (full https addresses). A link left empty is not shown.
     socialFacebookUrl: (e.SOCIAL_FACEBOOK_URL || '').trim(),
     socialXUrl: (e.SOCIAL_X_URL || '').trim(),
     socialTiktokUrl: (e.SOCIAL_TIKTOK_URL || '').trim(),
     socialYoutubeUrl: (e.SOCIAL_YOUTUBE_URL || '').trim(),
     // The community group where members get their rank as a tag next to their name: @groupname or the numeric id (-100...).
-    // If left out, it is taken from BARRACKS_GROUP_URL when that is a public https://t.me/groupname link. The bot must be an admin with the "manage tags" right.
-    rankGroup: (e.RANK_GROUP_ID || (/^https:\/\/t\.me\/([A-Za-z][A-Za-z0-9_]{3,})\/?$/.exec((e.BARRACKS_GROUP_URL || '').trim()) || [])[1] && '@' + /^https:\/\/t\.me\/([A-Za-z][A-Za-z0-9_]{3,})\/?$/.exec((e.BARRACKS_GROUP_URL || '').trim())[1] || '').trim(),
+    // If left out, it is taken from TELEGRAM_GROUP_URL when that is a public https://t.me/groupname link. The bot must be an admin with the "manage tags" right.
+    rankGroup: (e.RANK_GROUP_ID || (/^https:\/\/t\.me\/([A-Za-z][A-Za-z0-9_]{3,})\/?$/.exec((e.TELEGRAM_GROUP_URL || e.BARRACKS_GROUP_URL || '').trim()) || [])[1] && '@' + /^https:\/\/t\.me\/([A-Za-z][A-Za-z0-9_]{3,})\/?$/.exec((e.TELEGRAM_GROUP_URL || e.BARRACKS_GROUP_URL || '').trim())[1] || '').trim(),
     // Telegram chat (usually your own user id) where the bot keeps its pinned user backup. Empty = no backup.
     stateChatId: (e.STATE_CHAT_ID || '').trim(),
     // Keep-alive: ping our own public URL every N minutes so a free Web Service does not spin down. 0 = off.
