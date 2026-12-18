@@ -1066,7 +1066,7 @@ button.ot.on{background:color-mix(in srgb,var(--c) 42%,var(--inner));box-shadow:
 /* rank ninja: web/ninja.png is the shape, the belt colour is the fill; black belts get a pale edge so they show on the dark header */
 .ninja{position:relative;display:inline-block;flex:none}
 .ninja b{position:absolute;inset:0;background:var(--c);-webkit-mask:url(/static/ninja.png) center/contain no-repeat;mask:url(/static/ninja.png) center/contain no-repeat}
-.ninja:not(.blk){filter:drop-shadow(0 0 .6px #555)}
+.ninja:not(.blk){filter:none}
 .ninja.blk{filter:drop-shadow(0 0 1px #cfcfcf) drop-shadow(0 0 1px #cfcfcf)}
 .ninja u{position:absolute;left:0;right:0;bottom:14%;height:12%;display:flex;justify-content:center;gap:3%;text-decoration:none}
 .ninja u i{width:3.2%;height:100%;min-width:1.5px;background:#E3C16A;display:block;border-radius:1px;box-shadow:0 0 0 .5px #6b5a22}
