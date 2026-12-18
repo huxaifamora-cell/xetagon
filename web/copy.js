@@ -67,6 +67,8 @@ const CopyTab = (() => {
   const btn = (label, o = {}) => `<button class="cs-btn${o.cls ? ' ' + o.cls : ''}"${o.id ? ` id="${o.id}"` : ''}${o.dis ? ' disabled' : ''}>${label}</button>`;
   const lnk = (label, id) => `<button class="cs-lnk" id="${id}">${label}</button>`;
   const meter = (n) => { const c = n <= 3 ? 'var(--up)' : n <= 6 ? 'var(--gold)' : 'var(--down)'; return `<span class="cs-meter">${Array.from({ length: 10 }, (_, i) => `<i style="background:${i < n ? c : '#27331c'}"></i>`).join('')}</span>`; };
+  // The person's belt as the ninja mask (belt() comes from rank.js); nothing is drawn for someone with no belt yet.
+  const ninja = (n, w = 22) => (n > 0 && typeof belt === 'function' ? `<span class="cs-nj" title="${esc(typeof BELTS !== 'undefined' ? BELTS[n - 1] : '')}">${belt(n, w)}</span>` : '');
   const avatar = (c = '') => `<span class="cs-av ${c}"><span>${ico('stripes')}</span></span>`;
   const riskOf = (r) => (r && r.score ? { n: r.score, level: r.level } : null);
 
@@ -170,7 +172,7 @@ const CopyTab = (() => {
     const meterBox = st.riskScore ? `${meter(st.riskScore)}<b>${st.riskScore}/10</b>` : '<em>not enough trades yet</em>';
     return `<div class="cs-dt" data-go="profile" data-p="${P({ id: m.id })}"><i class="cs-dt-hole"></i><div class="cs-dt-in">
       <span class="cs-dt-rb ${rib[1]}">${esc(String(rib[0]).toUpperCase())}</span>
-      <div class="cs-dt-nm"><b>${esc(m.name)}${m.you ? ' <small>(you)</small>' : ''}${st.verified ? '<i class="cs-vf">&#10003;</i>' : ''}</b><span>${esc(m.headline || (m.style ? STYLES[m.style] : ''))}</span></div>
+      <div class="cs-dt-nm"><b>${ninja(m.rank)}${esc(m.name)}${m.you ? ' <small>(you)</small>' : ''}${st.verified ? '<i class="cs-vf">&#10003;</i>' : ''}</b><span>${esc(m.headline || (m.style ? STYLES[m.style] : ''))}</span></div>
       <div class="cs-dt-grid"><div><small class="cs-dt-l">PROFIT &middot; ${F.days} DAYS</small>${st.trades ? `<div class="cs-big ${pos ? 'up' : 'down'}">${money(st.profit)}<small>USD</small></div>` : '<div class="cs-big mut">No trades</div>'}</div>
         <div><small class="cs-dt-l">RISK</small><div class="cs-rk">${meterBox}</div></div></div>${act}</div></div>`;
   }
@@ -226,7 +228,7 @@ const CopyTab = (() => {
     const pos = st && st.profit >= 0;
     return { sect: 'COPY TRADING · MASTER', title: '',
       right: `<button class="cs-ico${d.fav ? ' on' : ''}" id="pstar" aria-label="Favourite">${ico('star')}</button><button class="cs-ico" id="pshare" aria-label="Share">${ico('share')}</button>`,
-      body: `<div class="cs-hero"><div class="cs-plate">${avatar('lg')}<span><b>${esc(d.name)}</b><small>${i.verified ? '<i class="up">&#10003; VERIFIED</i> &nbsp;' : ''}${esc(((d.style ? STYLES[d.style] : '') + ' ' + symShort(d.symbols)).trim().toUpperCase())}</small></span></div></div>
+      body: `<div class="cs-hero"><div class="cs-plate">${avatar('lg')}<span><b>${ninja(d.rank, 30)}${esc(d.name)}</b><small>${i.verified ? '<i class="up">&#10003; VERIFIED</i> &nbsp;' : ''}${esc(((d.style ? STYLES[d.style] : '') + ' ' + symShort(d.symbols)).trim().toUpperCase())}</small></span></div></div>
         ${d.headline ? `<p class="cs-sum">${esc(d.headline)}</p>` : ''}
         ${st && st.trades ? `<div class="cs-big ${pos ? 'up' : 'down'}">${money(st.profit)}<small>USD &middot; ${WINS.find((w) => w[0] === win)[1]}</small></div>${curve((d.curves || {})[win])}` : '<div class="cs-big mut">No trades<small>in this period</small></div>'}
         <div class="cs-rk"><span>RISK</span>${r ? `${meter(r.n)}<b class="${r.level === 'high' ? 'down' : r.level === 'low' ? 'up' : ''}">${r.n}/10 ${esc(r.level.toUpperCase())}</b>` : '<em>not enough closed trades</em>'}</div>
@@ -283,7 +285,7 @@ const CopyTab = (() => {
   S.reviews = { load: loadProf, draw(p, d) {
     if (!d) return gone; const mine = d.myReview ? d.myReview.stars : 0;
     return { sect: 'COPY TRADING · MASTER', title: 'Reviews', sub: d.rating !== null && d.rating !== undefined ? `&#9733; ${Number(d.rating).toFixed(1)} from ${d.reviews}` : 'No reviews yet',
-      body: (d.reviewList || []).slice(0, 6).map((v) => row(`&#9733; ${v.stars} ${esc(v.name)}`, v.text ? esc(v.text) : '')).join('')
+      body: (d.reviewList || []).slice(0, 6).map((v) => row(`&#9733; ${v.stars} ${ninja(v.rank, 16)}${esc(v.name)}`, v.text ? esc(v.text) : '')).join('')
         + (d.canReview ? `${lab('Your review')}${seg('stars', [1, 2, 3, 4, 5].map((n) => [n, n + '&#9733;']), mine)}<input class="cs-in" data-f="text" maxlength="200" placeholder="Say how it went (optional)" value="${esc(d.myReview ? d.myReview.text : '')}">` : '<p class="cs-hint">You can review a master after one of your copies of them has closed.</p>'),
       foot: d.canReview ? btn('Save my review', { id: 'rsave' }) : '',
       wire(root) { const b = root.querySelector('#rsave'); if (b) b.onclick = async () => { const v = collect(root); if (!num(v.stars)) return flash('Pick 1 to 5 stars.'); if (await call('/api/copy/review', { master: d.id, stars: num(v.stars), text: v.text || '' })) { msg = 'Thanks, your review is saved.'; render(); } }; } };
@@ -1178,7 +1180,7 @@ const CopyTab = (() => {
   S['m-requests'] = { draw() {
     const mm = me.master; if (!mm) return gone;
     return { sect: 'MASTER PROFILE', title: 'Pending followers', sub: mm.approval ? 'People waiting for your answer.' : 'Only needed when you approve each follower.',
-      body: mm.requests.length ? mm.requests.map((r) => `<div class="cs-mc"><div class="cs-hd">${avatar()}<span class="cs-tx"><b>${esc(r.name)}</b></span></div><div class="cs-two"><button class="cs-btn" data-approve="${r.follower}">Approve</button><button class="cs-btn ghost" data-decline="${r.follower}">Decline</button></div></div>`).join('') : '<p class="cs-empty">No requests waiting.</p>',
+      body: mm.requests.length ? mm.requests.map((r) => `<div class="cs-mc"><div class="cs-hd">${avatar()}<span class="cs-tx"><b>${ninja(r.rank, 26)}${esc(r.name)}</b></span></div><div class="cs-two"><button class="cs-btn" data-approve="${r.follower}">Approve</button><button class="cs-btn ghost" data-decline="${r.follower}">Decline</button></div></div>`).join('') : '<p class="cs-empty">No requests waiting.</p>',
       wire(root) {
         root.querySelectorAll('[data-approve]').forEach((b) => b.onclick = async () => { if (await call('/api/copy/approve', { follower: Number(b.dataset.approve) })) refresh(); });
         root.querySelectorAll('[data-decline]').forEach((b) => b.onclick = async () => { if (await call('/api/copy/decline', { follower: Number(b.dataset.decline) })) refresh(); });

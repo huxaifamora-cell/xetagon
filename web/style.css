@@ -1069,3 +1069,5 @@ button.ot.on{background:color-mix(in srgb,var(--c) 42%,var(--inner));box-shadow:
 .ninja:not(.blk){filter:none}
 .ninja.blk{filter:drop-shadow(0 0 1px #cfcfcf) drop-shadow(0 0 1px #cfcfcf)}
 .ninja u{position:absolute;left:0;right:0;bottom:12%;text-align:center;text-decoration:none;font:700 10px/1 Georgia,'Times New Roman',serif;letter-spacing:.5px;color:#E3C16A;text-shadow:0 0 2px #000,0 0 2px #000}
+
+.cs-nj{display:inline-flex;vertical-align:middle;margin-right:6px;line-height:0}.cs-nj .ninja{margin:-6px 0}
