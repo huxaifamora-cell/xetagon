@@ -403,7 +403,7 @@ export class CTraderDesk {
       const out = { ok: true, symbol: d.name, side, type: type.toUpperCase(), lots: round(volume / d.lotSize, 4), orderId: r.payload.order && r.payload.order.orderId };
       if (type !== 'market') { out.message = `${out.type} ${side} placed.`; return this.#remember(tgId, o.token, out); }
       const fill = isFill(r) ? r : await waiting;
-      if (!fill) { out.pending = true; out.message = 'The order was accepted but no fill came back yet. Check Operations.'; return this.#remember(tgId, o.token, out); }
+      if (!fill) { out.pending = true; out.message = 'The order was accepted but no fill came back yet. Check Trades.'; return this.#remember(tgId, o.token, out); }
       const pos = fill.payload.position; out.positionId = pos.positionId; out.price = num(pos.price); out.message = `${side} ${d.name} filled at ${out.price}.`;
       if (sl !== null || tp !== null) {
         const am = await e.ses.ask(PT.AMEND_POSITION_SLTP_REQ, { ctidTraderAccountId: e.acct.id, positionId: pos.positionId, ...(sl !== null ? { stopLoss: round(sl, d.digits) } : {}), ...(tp !== null ? { takeProfit: round(tp, d.digits) } : {}) });
@@ -426,7 +426,7 @@ export class CTraderDesk {
     const r = await e.ses.ask(PT.CLOSE_POSITION_REQ, { ctidTraderAccountId: e.acct.id, positionId: p.positionId, volume }, 15000);
     if (isError(r)) throw bad('cTrader refused the close: ' + errorText(r), 422);
     const fill = isClose(r) ? r : await waiting;
-    if (!fill) return { ok: true, pending: true, message: 'Close sent. No fill came back yet: check Operations.' };
+    if (!fill) return { ok: true, pending: true, message: 'Close sent. No fill came back yet: check Trades.' };
     const c = fill.payload.deal.closePositionDetail, dg = Number(c.moneyDigits) || 2, profit = round((Number(c.grossProfit) + Number(c.swap || 0) + Number(c.commission || 0)) / 10 ** dg, 2);
     return { ok: true, closedLots: round(Number(c.closedVolume) / d.lotSize, 4), profit, message: `Closed ${round(Number(c.closedVolume) / d.lotSize, 4)} lot, result ${profit >= 0 ? '+' : ''}${profit}.` };
   }

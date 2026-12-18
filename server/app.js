@@ -732,7 +732,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
   }
 
   // Price alerts and drawing tools of Cockpit instruments with no Deriv match: watched against the person's cTrader price (see stnwatch.js).
-  const stnButton = (style) => cfg.miniAppLink ? { text: 'Open Cockpit', url: cfg.miniAppLink, plain: true, style } : cfg.webappUrl ? { text: 'Open Cockpit', url: cfg.webappUrl, plain: false, style } : null;
+  const stnButton = (style) => cfg.miniAppLink ? { text: 'Open Xtrader', url: cfg.miniAppLink, plain: true, style } : cfg.webappUrl ? { text: 'Open Xtrader', url: cfg.webappUrl, plain: false, style } : null;
   const stn = new StationWatch({ store, desk, svc, log, intervalMs: Number(cfg.stationWatchMs) >= 1000 ? Number(cfg.stationWatchMs) : 3000, send: {
     priceAlert: async (a, { name, digits, snap }) => { if (bot) await sendPriceAlert(a, { name, digits, button: stnButton(), snap }); },
     sniper: async (flow, fresh) => { if (bot) await sendSniperAlerts(flow, fresh, stnButton); },
