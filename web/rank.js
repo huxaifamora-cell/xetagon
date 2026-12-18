@@ -11,8 +11,11 @@ const beltTxt = n => n > 7 ? '#E6E6E6' : n ? BELT_COL[n - 1] : '#8A8F98';   // l
 const belt = (n, w = 56) => { const c = n ? BELT_COL[n - 1] || '#111' : '#8A8F98', dan = Math.max(0, n - 7), sz = Math.round(w * 1.6);
   return `<span class="ninja${n > 7 ? ' blk' : ''}" style="--c:${c};width:${sz}px;height:${sz}px" aria-hidden="true"><b></b>${dan ? `<u style="font-size:${Math.max(7, Math.round(sz * .17))}px">${ROMAN[dan - 1]}</u>` : ''}</span>`; };
 async function rk() { let r = {}; try { r = await api('/api/rank/floor'); } catch { /* not linked or offline */ } return { n: Math.floor(Number(r.xp) || 0), usd: r.usd }; }
+const rkEsc = t => String(t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+// the person's Telegram @username (first name when they have none), shown after the ninja in the belt colour
+const rkName = () => { const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user; return u ? (u.username ? '@' + u.username : u.first_name || '') : ''; };
 function rkHeader(n) {
-  const el = document.getElementById('hrank'); if (el) el.innerHTML = `${belt(n, 24)}<b class="hr" style="color:${beltTxt(n)}">${n ? BELTS[n - 1] : 'No belt yet'}</b>`;
+  const el = document.getElementById('hrank'); if (el) el.innerHTML = `${belt(n, 24)}<b class="hn" style="color:${beltTxt(n)}">${rkEsc(rkName()) || (n ? BELTS[n - 1] : 'No belt yet')}</b>`;
   const key = String(n); if (key !== rkSent) { rkSent = key; api('/api/rank', { method: 'POST', body: JSON.stringify({ r: n, b: null }) }).catch(() => {}); }
 }
 async function rkCheckIn() { rkHeader((await rk()).n); }
