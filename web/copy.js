@@ -4,7 +4,7 @@
 // my follows, rules per master (trade size, exits, extras, mode and account), account protection, live ops, Profile (accounts, symbols, roles, alerts, master page).
 const CopyTab = (() => {
   let host = null, onExit = null, onDepth = null, me = null, stack = [], pollT = null, pending = null, msg = '', seq = 0, win = 'd30';
-  const F = { q: '', sort: 'followers', days: 30, risk: '', style: '', fav: false, verified: false };      // Discover filters
+  const F = { q: '', sort: 'followers', days: 30, trust: '', style: '', fav: false, verified: false };      // Discover filters
   const IC = {
     mast: '<path d="M12 11v10M8 21h8"/><circle cx="12" cy="9" r="2"/><path d="M7.5 5.5a6.5 6.5 0 019 0M4.5 2.5a11 11 0 0115 0"/>',
     users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0112 0M16 5.5a3 3 0 010 5.5M18 20a5 5 0 00-3-4.6"/>',
@@ -20,7 +20,7 @@ const CopyTab = (() => {
   };
   const ico = (k, c = '') => `<svg class="cs-i ${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
   const STYLES = { scalping: 'Scalping', day: 'Day trading', swing: 'Swing', position: 'Position' };
-  const SORTS = [['followers', 'Followers'], ['profit', 'Profit'], ['winrate', 'Win rate'], ['risk', 'Lowest risk'], ['rating', 'Rating'], ['new', 'Newest']];
+  const SORTS = [['followers', 'Followers'], ['profit', 'Profit'], ['winrate', 'Win rate'], ['trust', 'Highest trust'], ['rating', 'Rating'], ['new', 'Newest']];
   const SESS = [['sydney', 'Sydney'], ['tokyo', 'Tokyo'], ['london', 'London'], ['newyork', 'New York']];
   const DEF = { trailPips: 15, beAt: 10, partialPips: 20, closeAfterHours: 6, equityStopPct: 10, dailyLoss: 30, dailyProfit: 60, autoPauseDdPct: 15 };
 
@@ -66,11 +66,11 @@ const CopyTab = (() => {
   const lab = (t) => `<p class="cs-lab">${t}</p>`;
   const btn = (label, o = {}) => `<button class="cs-btn${o.cls ? ' ' + o.cls : ''}"${o.id ? ` id="${o.id}"` : ''}${o.dis ? ' disabled' : ''}>${label}</button>`;
   const lnk = (label, id) => `<button class="cs-lnk" id="${id}">${label}</button>`;
-  const meter = (n) => { const c = n <= 3 ? 'var(--up)' : n <= 6 ? 'var(--gold)' : 'var(--down)'; return `<span class="cs-meter">${Array.from({ length: 10 }, (_, i) => `<i style="background:${i < n ? c : '#27331c'}"></i>`).join('')}</span>`; };
+  const meter = (n) => { const c = n <= 3 ? 'var(--down)' : n <= 6 ? 'var(--gold)' : 'var(--up)'; return `<span class="cs-meter">${Array.from({ length: 10 }, (_, i) => `<i style="background:${i < n ? c : '#27331c'}"></i>`).join('')}</span>`; };
   // The person's belt as the ninja mask (belt() comes from rank.js); nothing is drawn for someone with no belt yet.
   const ninja = (n, w = 22) => (n > 0 && typeof belt === 'function' ? `<span class="cs-nj" title="${esc(typeof BELTS !== 'undefined' ? BELTS[n - 1] : '')}">${belt(n, w)}</span>` : '');
   const avatar = (c = '') => `<span class="cs-av ${c}"><span>${ico('stripes')}</span></span>`;
-  const riskOf = (r) => (r && r.score ? { n: r.score, level: r.level } : null);
+  const trustOf = (r) => (r && r.score ? { n: r.score, level: r.level } : null);
 
   // ---------------------------------------------------------------- the screen frame, the router and the form widgets
   const S = {};
@@ -169,17 +169,17 @@ const CopyTab = (() => {
       : m.requested ? '<button class="cs-btn ghost" disabled>Requested</button>' : !m.open ? '<button class="cs-btn" disabled>Closed to new followers</button>' : m.full ? '<button class="cs-btn" disabled>Follower limit reached</button>'
       : `<button class="cs-btn" data-fm="${m.id}">${ico('plus')}${m.approval ? 'Ask to follow' : 'Follow'}</button>`;
     const rib = m.you ? ['YOU', 'ro'] : m.following ? ['FOLLOWING', 'ro'] : [m.style ? STYLES[m.style] : 'MASTER', 'tr'];       // the ribbon: same strip as TRADING / DEMO on the Cockpit tags
-    const meterBox = st.riskScore ? `${meter(st.riskScore)}<b>${st.riskScore}/10</b>` : '<em>not enough trades yet</em>';
+    const meterBox = st.trustScore ? `${meter(st.trustScore)}<b>${st.trustScore}/10</b>` : '<em>not enough trades yet</em>';
     return `<div class="cs-dt" data-go="profile" data-p="${P({ id: m.id })}"><i class="cs-dt-hole"></i><div class="cs-dt-in">
       <span class="cs-dt-rb ${rib[1]}">${esc(String(rib[0]).toUpperCase())}</span>
       <div class="cs-dt-nm"><b>${ninja(m.rank)}${esc(m.name)}${m.you ? ' <small>(you)</small>' : ''}${st.verified ? '<i class="cs-vf">&#10003;</i>' : ''}</b><span>${esc(m.headline || (m.style ? STYLES[m.style] : ''))}</span></div>
       <div class="cs-dt-grid"><div><small class="cs-dt-l">PROFIT &middot; ${F.days} DAYS</small>${st.trades ? `<div class="cs-big ${pos ? 'up' : 'down'}">${money(st.profit)}<small>USD</small></div>` : '<div class="cs-big mut">No trades</div>'}</div>
-        <div><small class="cs-dt-l">RISK</small><div class="cs-rk">${meterBox}</div></div></div>${act}</div></div>`;
+        <div><small class="cs-dt-l">TRUST</small><div class="cs-rk">${meterBox}</div></div></div>${act}</div></div>`;
   }
   S.discover = {
-    load: () => api('/api/copy/masters?' + new URLSearchParams({ q: F.q, sort: F.sort, days: F.days, risk: F.risk, style: F.style, fav: F.fav ? '1' : '0', verified: F.verified ? '1' : '0' })),
+    load: () => api('/api/copy/masters?' + new URLSearchParams({ q: F.q, sort: F.sort, days: F.days, trust: F.trust, style: F.style, fav: F.fav ? '1' : '0', verified: F.verified ? '1' : '0' })),
     draw(p, list) {
-      const masters = ctOnly(list ? list.masters : []), nfil = [F.risk, F.style, F.fav, F.verified].filter(Boolean).length;
+      const masters = ctOnly(list ? list.masters : []), nfil = [F.trust, F.style, F.fav, F.verified].filter(Boolean).length;
       return { sect: 'COPY TRADING · FIND', title: 'Discover masters', sub: `Sorted by ${SORTS.find((x) => x[0] === F.sort)[1].toLowerCase()}`,
         body: (me.engine === 'live' ? '' : note(me.engine === 'demo' ? 'Copying is in demo-only mode: copies are placed on demo accounts only.' : 'Trade copying is not switched on yet. You can follow masters and choose your rules now, and nothing is traded for you.')) + `<div class="cs-search"><span class="cs-sq">${ico('search')}<input id="cq" type="search" placeholder="Search a master" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(F.q)}"></span><button class="cs-fb" data-go="filter" aria-label="Filters">${ico('filter')}${nfil ? `<b>${nfil}</b>` : ''}</button></div>`
           + (masters.length ? masters.map(mcard).join('') + (list.next ? '<p class="cs-hint">Showing the first 25. Search to narrow it down.</p>' : '') : '<p class="cs-empty">No masters match. Change the search or the filters.</p>'),
@@ -192,12 +192,12 @@ const CopyTab = (() => {
   S.filter = { draw() {
     return { sect: 'COPY TRADING · FILTER', title: 'Filter', sub: 'Narrow the list.',
       body: lab('Sort by') + seg('sort', SORTS, F.sort, { wrap: true }) + lab('Period') + seg('days', [[7, '7 days'], [30, '30 days'], [90, '90 days']], F.days, { wrap: true })
-        + lab('Risk') + seg('risk', [['', 'Any'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], F.risk, { wrap: true }) + lab('Style') + seg('style', [['', 'Any'], ...Object.entries(STYLES)], F.style, { wrap: true })
+        + lab('Trust') + seg('trust', [['', 'Any'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], F.trust, { wrap: true }) + lab('Style') + seg('style', [['', 'Any'], ...Object.entries(STYLES)], F.style, { wrap: true })
         + row('Verified only', 'Every trade recorded by the app', sw('verified', F.verified)) + row('Favourites only', 'Masters you added to favourites', sw('fav', F.fav)),
       foot: btn('Show results', { id: 'fapply' }) + lnk('Reset', 'freset'),
       wire(root) {
-        root.querySelector('#fapply').onclick = () => { const v = collect(root); Object.assign(F, { sort: v.sort || 'followers', days: num(v.days, 30), risk: v.risk || '', style: v.style || '', verified: !!v.verified, fav: !!v.fav }); win = 'd' + F.days; back(); };
-        root.querySelector('#freset').onclick = () => { Object.assign(F, { sort: 'followers', days: 30, risk: '', style: '', verified: false, fav: false }); back(); };
+        root.querySelector('#fapply').onclick = () => { const v = collect(root); Object.assign(F, { sort: v.sort || 'followers', days: num(v.days, 30), trust: v.trust || '', style: v.style || '', verified: !!v.verified, fav: !!v.fav }); win = 'd' + F.days; back(); };
+        root.querySelector('#freset').onclick = () => { Object.assign(F, { sort: 'followers', days: 30, trust: '', style: '', verified: false, fav: false }); back(); };
       } };
   } };
 
@@ -223,7 +223,7 @@ const CopyTab = (() => {
   }
   S.profile = { load: loadProf, draw(p, d) {
     if (!d) return gone;
-    const st = d.stats ? d.stats[win] : null, i = d.info || {}, r = riskOf(d.risk), ru = d.rules || {};
+    const st = d.stats ? d.stats[win] : null, i = d.info || {}, r = trustOf(d.trust), ru = d.rules || {};
     const hasTerms = ru.requireSl !== 'off' || ru.minBalance || ru.recLeverage || ru.sharingPaused || ru.passOn, hasPromise = ru.declaredDdPct || ru.maxOpen || ru.maxLot || ru.autoPauseDdPct;
     const pos = st && st.profit >= 0;
     return { sect: 'COPY TRADING · MASTER', title: '',
@@ -231,7 +231,7 @@ const CopyTab = (() => {
       body: `<div class="cs-hero"><div class="cs-plate">${avatar('lg')}<span><b>${ninja(d.rank, 30)}${esc(d.name)}</b><small>${i.verified ? '<i class="up">&#10003; VERIFIED</i> &nbsp;' : ''}${esc(((d.style ? STYLES[d.style] : '') + ' ' + symShort(d.symbols)).trim().toUpperCase())}</small></span></div></div>
         ${d.headline ? `<p class="cs-sum">${esc(d.headline)}</p>` : ''}
         ${st && st.trades ? `<div class="cs-big ${pos ? 'up' : 'down'}">${money(st.profit)}<small>USD &middot; ${WINS.find((w) => w[0] === win)[1]}</small></div>${curve((d.curves || {})[win])}` : '<div class="cs-big mut">No trades<small>in this period</small></div>'}
-        <div class="cs-rk"><span>RISK</span>${r ? `${meter(r.n)}<b class="${r.level === 'high' ? 'down' : r.level === 'low' ? 'up' : ''}">${r.n}/10 ${esc(r.level.toUpperCase())}</b>` : '<em>not enough closed trades</em>'}</div>
+        <div class="cs-rk"><span>TRUST</span>${r ? `${meter(r.n)}<b class="${r.level === 'high' ? 'up' : r.level === 'low' ? 'down' : ''}">${r.n}/10 ${esc(r.level.toUpperCase())}</b>` : '<em>not enough closed trades</em>'}</div>
         ${symParse(d.symbols).length ? row('Instruments he trades', esc(symShort(d.symbols, 4).toUpperCase()), `<b class="cs-val up">${symParse(d.symbols).length}</b>`, { go: 'p-symbols', p: { id: d.id }, chev: true }) : ''}
         ${row('Terms to follow', hasTerms ? 'Min balance, leverage, stop loss' : 'None set', '', { go: 'terms', p: { id: d.id }, chev: true })}
         ${hasPromise ? row('Promised vs delivered', 'Does he keep his word?', '', { go: 'promised', p: { id: d.id }, chev: true }) : ''}
@@ -261,7 +261,7 @@ const CopyTab = (() => {
       foot: btn('Got it', { id: 'cdone' }), wire(root) { root.querySelector('#cdone').onclick = back; } };
   } };
   S.promised = { load: loadProf, draw(p, d) {
-    if (!d) return gone; const ru = d.rules || {}, r = d.risk || {}, real = r.score ? r.drawdownPct : null;
+    if (!d) return gone; const ru = d.rules || {}, r = d.trust || {}, real = r.score ? r.drawdownPct : null;
     const dd = ru.declaredDdPct ? `<p class="cs-sub">Drawdown</p>${real === null ? `<p class="cs-hint">Promised up to ${ru.declaredDdPct}%. Not enough closed trades to say yet.</p>` : gauge((real / (Math.max(real, ru.declaredDdPct) * 1.25)) * 100, (ru.declaredDdPct / (Math.max(real, ru.declaredDdPct) * 1.25)) * 100, `so far ${real}%`, `promised ${ru.declaredDdPct}%`, real <= ru.declaredDdPct ? '<span class="up">&#10003; inside</span>' : '<span class="down">over it</span>')}` : '';
     return { sect: 'COPY TRADING · MASTER', title: 'Promised vs delivered', sub: `What ${esc(d.name)} promised.`,
       body: dd + (ru.maxOpen ? row('Open trades at once', 'Promised limit', `<b class="cs-val gold">${ru.maxOpen}</b>`) : '') + (ru.maxLot ? row('Biggest lot', 'Promised limit', `<b class="cs-val gold">${ru.maxLot}</b>`) : '')
@@ -776,7 +776,7 @@ const CopyTab = (() => {
   S['help-how'] = { draw() {
     const need = (me.demoFirst && me.demoFirst.need) || 0;
     return { sect: 'HELP', title: 'How copy trading works', sub: 'Four steps.',
-      body: row('1. Discover', 'Open Discover masters. Search, filter by risk and style, and read a master\'s page: results, terms, promised vs delivered and reviews.')
+      body: row('1. Discover', 'Open Discover masters. Search, filter by trust and style, and read a master\'s page: results, terms, promised vs delivered and reviews.')
         + row('2. Follow', 'Choose demo or live and confirm. Every rule starts off. ' + (need ? `Live unlocks after ${need} closed copies on demo.` : 'Start on demo to practise for free.'))
         + row('3. Copy', 'Manual copy offers you each trade to accept or skip. Auto-copy places it for you. Both need your own rules to pass first.')
         + row('4. Protect and review', 'Account protection and each master\'s rules cap your risk. Portfolio shows your open copies, profit and history, and you can pause or close everything.') };
