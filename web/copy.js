@@ -20,7 +20,7 @@ const CopyTab = (() => {
   };
   const ico = (k, c = '') => `<svg class="cs-i ${c}" viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
   const STYLES = { scalping: 'Scalping', day: 'Day trading', swing: 'Swing', position: 'Position' };
-  const SORTS = [['followers', 'Followers'], ['profit', 'Profit'], ['winrate', 'Win rate'], ['trust', 'Highest trust'], ['rating', 'Rating'], ['new', 'Newest']];
+  const SORTS = [['followers', 'Followers'], ['rank', 'Rank'], ['profit', 'Profit'], ['winrate', 'Win rate'], ['trust', 'Highest trust'], ['rating', 'Rating'], ['new', 'Newest']];
   const SESS = [['sydney', 'Sydney'], ['tokyo', 'Tokyo'], ['london', 'London'], ['newyork', 'New York']];
   const DEF = { trailPips: 15, beAt: 10, partialPips: 20, closeAfterHours: 6, equityStopPct: 10, dailyLoss: 30, dailyProfit: 60, autoPauseDdPct: 15 };
 
