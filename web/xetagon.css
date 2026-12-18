@@ -14,7 +14,7 @@ header{background:#0A1428;min-height:0;border-bottom:1px solid var(--edge)}
 .cs-sg>div{border-color:var(--edge)}
 .dt-in{stroke:var(--tan)}.cs-dt-in{border-color:var(--tan)}.dtl .arow:after{border-color:var(--tan)}
 .dt-rb.ro,.cs-dt-rb.ro{background:var(--tan);fill:var(--tan)}
-#tname{cursor:pointer}
+#tname{cursor:pointer;color:var(--btn)}
 /* Copy trading has no bottom bar: give its page and its fixed bars the space back */
 body.nav-off #tabs{display:none}
 body.nav-off main{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
