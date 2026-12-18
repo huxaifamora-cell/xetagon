@@ -69,6 +69,9 @@ const CopyTab = (() => {
   const meter = (n) => { const c = n <= 3 ? 'var(--down)' : n <= 6 ? 'var(--gold)' : 'var(--up)'; return `<span class="cs-meter">${Array.from({ length: 10 }, (_, i) => `<i style="background:${i < n ? c : '#27331c'}"></i>`).join('')}</span>`; };
   // The person's belt as the ninja mask (belt() comes from rank.js); nothing is drawn for someone with no belt yet.
   const ninja = (n, w = 22) => (n > 0 && typeof belt === 'function' ? `<span class="cs-nj" title="${esc(typeof BELTS !== 'undefined' ? BELTS[n - 1] : '')}">${belt(n, w)}</span>` : '');
+  // Rank tag that is always drawn: the ninja (grey when there is no belt yet) and the belt name.
+  const rankTag = (n, w = 22, label = true) => { n = Math.max(0, Math.floor(Number(n) || 0)); if (typeof belt !== 'function') return ''; const nm = n && typeof BELTS !== 'undefined' ? BELTS[n - 1] : 'No belt yet', col = typeof beltTxt === 'function' ? beltTxt(n) : 'var(--hint)';
+    return `<span class="cs-rtag" style="display:inline-flex;align-items:center;gap:6px;line-height:0"><span class="cs-nj" style="margin:0">${belt(n, w)}</span>${label ? `<b style="color:${col};font:700 11px var(--head);letter-spacing:1px;line-height:1;text-transform:uppercase">${esc(nm)}</b>` : ''}</span>`; };
   const avatar = (c = '') => `<span class="cs-av ${c}"><span>${ico('stripes')}</span></span>`;
   const trustOf = (r) => (r && r.score ? { n: r.score, level: r.level } : null);
 
@@ -172,7 +175,8 @@ const CopyTab = (() => {
     const meterBox = st.trustScore ? `${meter(st.trustScore)}<b>${st.trustScore}/10</b>` : '<em>not enough trades yet</em>';
     return `<div class="cs-dt" data-go="profile" data-p="${P({ id: m.id })}"><i class="cs-dt-hole"></i><div class="cs-dt-in">
       <span class="cs-dt-rb ${rib[1]}">${esc(String(rib[0]).toUpperCase())}</span>
-      <div class="cs-dt-nm"><b>${ninja(m.rank)}${esc(m.name)}${m.you ? ' <small>(you)</small>' : ''}${st.verified ? '<i class="cs-vf">&#10003;</i>' : ''}</b><span>${esc(m.headline || (m.style ? STYLES[m.style] : ''))}</span></div>
+      <div class="cs-dt-nm"><b>${esc(m.name)}${m.you ? ' <small>(you)</small>' : ''}${st.verified ? '<i class="cs-vf">&#10003;</i>' : ''}</b><span>${esc(m.headline || (m.style ? STYLES[m.style] : ''))}</span>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px">${rankTag(m.rank, 20)}<small style="font:700 11px var(--head);letter-spacing:1px;color:var(--hint)">${Math.max(0, Math.floor(Number(m.followers) || 0))} FOLLOWER${Number(m.followers) === 1 ? '' : 'S'}</small></div></div>
       <div class="cs-dt-grid"><div><small class="cs-dt-l">PROFIT &middot; ${F.days} DAYS</small>${st.trades ? `<div class="cs-big ${pos ? 'up' : 'down'}">${money(st.profit)}<small>USD</small></div>` : '<div class="cs-big mut">No trades</div>'}</div>
         <div><small class="cs-dt-l">TRUST</small><div class="cs-rk">${meterBox}</div></div></div>${act}</div></div>`;
   }
@@ -226,7 +230,7 @@ const CopyTab = (() => {
     const n = Math.max(0, Math.floor(Number(d.rank) || 0)), nm = n && typeof BELTS !== 'undefined' ? BELTS[n - 1] : 'No belt yet', col = n && typeof beltTxt === 'function' ? beltTxt(n) : 'var(--hint)';
     const f = Math.max(0, Math.floor(Number(d.followers) || 0)), cell = 'flex:1;display:flex;align-items:center;gap:10px;justify-content:center;padding:6px 4px';
     return `<div class="cs-prk" style="display:flex;align-items:center;margin:10px 0;border-top:1px solid var(--edge);border-bottom:1px solid var(--edge)">
-      <div style="${cell}">${n ? ninja(n, 34) : ''}<span style="display:flex;flex-direction:column;line-height:1.2"><small style="font-size:10px;letter-spacing:1.5px;color:var(--hint)">RANK</small><b style="color:${col}">${esc(nm)}</b></span></div>
+      <div style="${cell}">${rankTag(n, 34, false)}<span style="display:flex;flex-direction:column;line-height:1.2"><small style="font-size:10px;letter-spacing:1.5px;color:var(--hint)">RANK</small><b style="color:${col}">${esc(nm)}</b></span></div>
       <div style="${cell};border-left:1px solid var(--edge)"><span style="display:flex;flex-direction:column;line-height:1.2;text-align:center"><small style="font-size:10px;letter-spacing:1.5px;color:var(--hint)">FOLLOWERS</small><b>${f}${d.maxFollowers ? `<small style="color:var(--hint)"> / ${d.maxFollowers}</small>` : ''}</b></span></div></div>`;
   };
   S.profile = { load: loadProf, draw(p, d) {
