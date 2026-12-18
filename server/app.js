@@ -2,7 +2,7 @@
 // Run:  node server/app.js
 import http from 'node:http';
 import { createReadStream, statSync } from 'node:fs';
-import { dirname, extname, join, normalize, resolve } from 'node:path';
+import { basename, dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { verifyInitData } from './auth.js';
@@ -35,7 +35,7 @@ import { ALL_CONCEPTS, MAX_PRICE_ALERTS, MAX_SNIPER_FLOWS, Store } from './store
 
 const WEB = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'web');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.png': 'image/png', '.pdf': 'application/pdf', '.svg': 'image/svg+xml', '.json': 'application/json' };
+  '.png': 'image/png', '.pdf': 'application/pdf', '.zip': 'application/zip', '.svg': 'image/svg+xml', '.json': 'application/json' };
 const sleep = (ms, signal) => new Promise((r) => { const t = setTimeout(r, ms); signal?.addEventListener('abort', () => { clearTimeout(t); r(); }, { once: true }); });
 
 const HELP = '<b>XETAGON bot</b>\nOpen the B-Jeff terminal';
@@ -133,7 +133,8 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     try { st = statSync(file); } catch { st = null; }
     if (!st || !st.isFile()) { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream', 'Content-Length': st.size,
-      'Cache-Control': cache ? 'public, max-age=3600' : 'no-cache' });
+      'Cache-Control': cache ? 'public, max-age=3600' : 'no-cache',
+      ...(extname(file) === '.zip' ? { 'Content-Disposition': `attachment; filename="${basename(file)}"` } : {}) });
     createReadStream(file).pipe(res);
   }
 
@@ -174,7 +175,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (path.startsWith('/static/')) {
       const file = normalize(join(WEB, path.slice('/static/'.length)));
       if (!file.startsWith(WEB)) { res.writeHead(403); return res.end(); }
-      return serveFile(res, file, /\.(png|pdf)$/.test(file));
+      return serveFile(res, file, /\.(png|pdf|zip)$/.test(file));
     }
     if (path === '/ctrader/go' && req.method === 'GET') return ctraderGo(url, res);                 // browser: set the cookie, then on to cTrader's login page
     if (path === '/ctrader/callback' && req.method === 'GET') return ctraderCallback(req, url, res);   // cTrader sends the browser back here
