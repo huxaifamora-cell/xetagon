@@ -813,8 +813,8 @@ async function renderAlerts() {
   } catch (e) { view.innerHTML = `<p class="down">${esc(e.message)}</p>`; }
 }
 
-// ------------------------------------------------------------ barracks: links to the Telegram channel and group
-// Command Post = the channel (broadcasts), Mess Hall = the group (where the troops talk). Links come from TELEGRAM_CHANNEL_URL / TELEGRAM_GROUP_URL.
+// ------------------------------------------------------------ community: links to the Telegram channel and group, and the social pages
+// The channel is for announcements, the group is where members talk. Links come from TELEGRAM_CHANNEL_URL / TELEGRAM_GROUP_URL.
 const BARRACKS_ICON = {
   channel: '<path d="M12 21V9M8 21h8M12 9l-3 12M12 9l3 12"/><circle cx="12" cy="6.5" r="1.8"/><path d="M7.6 4.2a6 6 0 000 4.6M16.4 4.2a6 6 0 010 4.6M4.9 2.4a9.5 9.5 0 000 8.2M19.1 2.4a9.5 9.5 0 010 8.2"/>',
   group: '<path d="M5 11a4 4 0 018 0v1H5zM4 12h10M9 7V5.5"/><path d="M13.5 18v-1a3.2 3.2 0 013.2-3.2h.6A3.2 3.2 0 0120.5 17v1"/><path d="M15.3 10.5a2.2 2.2 0 014.4 0v.8h-4.4z"/><path d="M3 19.5h8"/>',
@@ -857,18 +857,17 @@ function renderCopyOps() {
   view.innerHTML = '<div id="chost"></div>';
   CopyTab.mount(document.getElementById('chost'), { onExit: () => setTab('home') });   // Back from the first Copy screen returns to Home
 }
-// Community opens on three dog tags (Trade Desk and Community open Telegram, Trading Guide is a page here). The Trading Guide has an on-screen Back to the tags; the bottom bar keeps the main menu.
+// Community opens on two dog tags (Telegram Channel and Telegram Group, both open Telegram), then the social icons.
 async function renderBarracks() {
   view.innerHTML = '<p class="mut">Loading...</p>';
   if (!bLinks) { try { bLinks = (await api('/api/me')).links || {}; } catch { bLinks = {}; } }
   const links = bLinks, ico = (d) => `<svg class="cs-i" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
   const tile = (k, icon, name, desc, col, badge = '') => `<button type="button" class="cs-tg" style="--c:${col}" data-k="${k}"><i class="cs-tg-hole"></i>${badge ? `<em class="cs-tg-bdg" data-bdg="${k}">${badge}</em>` : ''}<span class="cs-tg-in"><span class="cs-tg-ic">${ico(icon)}</span><b>${name}</b><small>${desc}</small></span></button>`;      // one card per door, the same metal as the Terminal and Copy Trading tags
   const socs = SOCIALS.filter(([k]) => links[k]), soc = socs.length ? `<p class="cs-lab">Follow us</p><div class="cm-soc">${socs.map(([k, name, d]) => `<button type="button" class="cm-s" data-soc="${k}" aria-label="${name}" title="${name}">${ico(d)}</button>`).join('')}</div>` : '';
-  view.innerHTML = `<div class="cs-wrap"><div class="cs"><h2 class="cs-t1">Community</h2><p class="cs-t2">Where to, soldier?</p>
-    <div class="cs-tgs">${links.channel ? tile('channel', BARRACKS_ICON.channel, 'Trade Desk', 'Orders from Home', '#8FD14F', 'LIVE') : ''}${links.group ? tile('group', BARRACKS_ICON.group, 'Community', 'Talk with the troops', '#E3C16A') : ''}${tile('guide', BAR_GUIDE_ICON, 'Trading Guide', 'Chapters, PDF and exams', '#6FA8DC')}</div>${soc}</div></div>`;
+  view.innerHTML = `<div class="cs-wrap"><div class="cs"><h2 class="cs-t1">Community</h2><p class="cs-t2">Join us on Telegram and social media.</p>
+    <div class="cs-tgs">${links.channel ? tile('channel', BARRACKS_ICON.channel, 'Telegram Channel', 'Announcements and updates', '#8FD14F') : ''}${links.group ? tile('group', BARRACKS_ICON.group, 'Telegram Group', 'Chat with the community', '#E3C16A') : ''}</div>${soc}</div></div>`;
   view.querySelectorAll('.cs-tg').forEach(b => b.onclick = () => {
     const k = b.dataset.k;
-    if (k === 'guide') { setTab('guide'); return; }
     const u = links[k]; tg && tg.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank');
   });
   view.querySelectorAll('[data-soc]').forEach(b => b.onclick = () => { const u = links[b.dataset.soc]; tg && tg.openLink ? tg.openLink(u) : window.open(u, '_blank', 'noopener'); });
