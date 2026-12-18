@@ -223,7 +223,7 @@ main > .xpl{display:block;text-align:center;font-size:12px;margin:6px 0 10px}
 #tsub{white-space:nowrap}
 #tsub .ico{width:15px;height:15px;stroke-width:1.9}
 #tsub span{color:var(--gold);font-weight:700;letter-spacing:2px}
-#hrank{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:2px;padding-top:7px;border-top:1px solid var(--edge);align-self:stretch;letter-spacing:0;min-height:31px}
+#hrank{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:2px;padding-top:7px;border-top:1px solid var(--edge);align-self:stretch;letter-spacing:0;min-height:44px}
 #hrank:empty{display:none}
 #hrank svg{flex:none}
 #hrank .hr{font:700 14px var(--head);letter-spacing:2px;color:var(--gold);text-transform:uppercase}
@@ -1062,3 +1062,11 @@ button.ot.on{background:color-mix(in srgb,var(--c) 42%,var(--inner));box-shadow:
 .ct-bar{position:fixed;left:8px;right:8px;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:30;max-width:744px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:10px 12px;background:#2a1d0c;border:1px solid #7a5a1c;border-left:4px solid var(--gold);color:#e9cf9a;font-size:13.5px;line-height:1.35;box-shadow:0 6px 24px rgba(0,0,0,.6)}
 .ct-bar span{flex:1;min-width:0}.ct-bar .btn{flex:none;min-height:40px;padding:8px 14px;font-size:13px}
 .ct-x{flex:none;background:none;border:0;color:#e9cf9a;font-size:24px;line-height:1;padding:4px 8px;min-height:40px}
+
+/* rank ninja: web/ninja.png is the shape, the belt colour is the fill; black belts get a pale edge so they show on the dark header */
+.ninja{position:relative;display:inline-block;flex:none}
+.ninja b{position:absolute;inset:0;background:var(--c);-webkit-mask:url(/static/ninja.png) center/contain no-repeat;mask:url(/static/ninja.png) center/contain no-repeat}
+.ninja:not(.blk){filter:drop-shadow(0 0 .6px #555)}
+.ninja.blk{filter:drop-shadow(0 0 1px #cfcfcf) drop-shadow(0 0 1px #cfcfcf)}
+.ninja u{position:absolute;left:0;right:0;bottom:14%;height:12%;display:flex;justify-content:center;gap:3%;text-decoration:none}
+.ninja u i{width:3.2%;height:100%;min-width:1.5px;background:#E3C16A;display:block;border-radius:1px;box-shadow:0 0 0 .5px #6b5a22}
