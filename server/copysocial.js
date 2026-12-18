@@ -31,6 +31,7 @@ export class CopySocial {
     this.notify = null;            // (id, text) -> sends a Telegram message; the app sets it
     this.liveGate = null;          // (follower) -> { ok } | { ok: false, reason }: the demo-first rule, set by the app
     this.onResume = null;          // (follower, master): a paused follow was switched back on
+    this.rankOf = null;            // (person id) -> belt number 0-17 (0 = no belt yet); the app sets it from the live-balance rank
   }
   #tell(id, kind, text) { try { if (this.notify && this.hears(id, kind)) this.notify(id, text, kind); } catch { /* a message must never break a request */ } }
   wants(id, kind) { const p = this.profiles.get(id); return !(p && p.notify && p.notify[kind] === false); }
@@ -148,7 +149,7 @@ export class CopySocial {
     return true;
   }
   // A master who approves each follower: requests wait here until they approve or decline.
-  requestsFor(m) { return [...this.requests.values()].filter((r) => r.master === m).map((r) => ({ follower: r.follower, name: this.nameOf(r.follower), at: r.at })).sort((a, b) => a.at - b.at); }
+  requestsFor(m) { return [...this.requests.values()].filter((r) => r.master === m).map((r) => ({ follower: r.follower, name: this.nameOf(r.follower), rank: this.#rank(r.follower), at: r.at })).sort((a, b) => a.at - b.at); }
   requestedBy(f) { return [...this.requests.values()].filter((r) => r.follower === f).map((r) => r.master); }
   approve(m, f) {
     if (!this.requests.has(key(f, m))) return fail('There is no request from that person.');
@@ -250,10 +251,11 @@ export class CopySocial {
   #publicRules(m) { const r = this.rulesOf(m), s = this.shareOf(m); return { ...r, sharingPaused: s.paused, sharingWhy: s.why }; }
 
   // ---- reading
+  #rank(id) { const n = this.rankOf ? Math.floor(Number(this.rankOf(id))) : 0; return Number.isFinite(n) && n > 0 ? n : 0; }   // belt number shown as a ninja mask
   #followerCount(m) { let n = 0; for (const f of this.byMaster.get(m) || []) { const p = this.profiles.get(f); if (p && p.follower) n++; } return n; }
   #card(id, viewer, days = 30) {
     const p = this.profiles.get(id), mm = p.master, rt = this.ratingOf(id);
-    return { id, name: p.name, headline: mm.headline, feed: mm.feed, platform: mm.platform, followers: this.#followerCount(id), since: mm.since, you: id === viewer,
+    return { id, name: p.name, rank: this.#rank(id), headline: mm.headline, feed: mm.feed, platform: mm.platform, followers: this.#followerCount(id), since: mm.since, you: id === viewer,
       following: this.follows.has(key(viewer, id)), requested: this.requests.has(key(viewer, id)), fav: (this.favs.get(viewer) || new Set()).has(id),
       style: mm.style || '', symbols: mm.symbols || '', open: mm.open !== false, approval: !!mm.approval, full: mm.maxFollowers > 0 && this.#followerCount(id) >= mm.maxFollowers,
       rating: rt.avg, reviews: rt.count, rules: this.#publicRules(id), stats: this.ledger ? { days, ...this.ledger.card(id, days) } : null };
@@ -295,7 +297,7 @@ export class CopySocial {
     this.#changed(); return { ok: true };
   }
   ratingOf(m) { let n = 0, t = 0; for (const r of this.reviews.values()) if (r.master === m) { n++; t += r.stars; } return { avg: n ? Math.round((t / n) * 10) / 10 : null, count: n }; }
-  reviewsOf(m, n = 5) { return [...this.reviews.values()].filter((r) => r.master === m).sort((a, b) => b.at - a.at).slice(0, n).map((r) => ({ name: this.nameOf(r.reviewer), stars: r.stars, text: r.text, at: r.at })); }
+  reviewsOf(m, n = 5) { return [...this.reviews.values()].filter((r) => r.master === m).sort((a, b) => b.at - a.at).slice(0, n).map((r) => ({ name: this.nameOf(r.reviewer), rank: this.#rank(r.reviewer), stars: r.stars, text: r.text, at: r.at })); }
   setFav(id, m, on) {
     const set = this.favs.get(id) || new Set();
     if (on) { const mp = this.profiles.get(m); if (!mp || !mp.master) return fail('That master is not available.'); if (set.size >= 200) return fail('You can star at most 200 masters.'); set.add(m); } else set.delete(m);

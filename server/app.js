@@ -93,6 +93,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     const need = Number(cfg.copyDemoFirst) || 0, done = ledger.closedCopies(f, 'demo');
     return need <= 0 || isAdmin(f) || done >= need ? { ok: true } : { ok: false, reason: `Copy on your demo account first: ${need - done} more closed demo cop${need - done === 1 ? 'y' : 'ies'} needed before you can use a live account.` };
   };
+  social.rankOf ||= (id) => store.balanceFloorGet(id);            // the belt (ninja mask) shown beside each master and follower
   social.onResume ||= (f, m) => ledger.resetNet(f, m);         // a follow that was paused (maybe by the total-loss stop) starts counting its net result again
   if (!link.enabled && cfg.derivOauthClientId) log.warn('Deriv link is off: it needs DERIV_OAUTH_REDIRECT (or a public URL) and a DERIV_LINK_KEY of 32+ characters');
   const abort = new AbortController();
