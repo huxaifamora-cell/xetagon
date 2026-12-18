@@ -5,10 +5,11 @@ const BELT_USD = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 20000, 35000, 5000
 const BELT_COL = ['#FFFFFF', '#FFD400', '#FF8A00', '#00C853', '#1E6BFF', '#8E44EC', '#8B5A2B'];
 let rkSub = null, rkSent = '';
 const rkBackH = () => setTab('home');
-// The belt is the katana ninja (web/ninja.png, used as a mask) filled with the belt colour. Black belts are black with a light edge and one gold stripe per dan.
+// The belt is the katana ninja (web/ninja.png, used as a mask) filled with the belt colour. Black belts are black with a light edge and a gold Roman numeral (I-X) for the dan.
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];   // dan number shown on the black belt ninja
 const beltTxt = n => n > 7 ? '#E6E6E6' : n ? BELT_COL[n - 1] : '#8A8F98';   // label colour that matches the ninja (black belts: pale, black text would vanish on the dark page)
 const belt = (n, w = 56) => { const c = n ? BELT_COL[n - 1] || '#111' : '#8A8F98', dan = Math.max(0, n - 7), sz = Math.round(w * 1.6);
-  return `<span class="ninja${n > 7 ? ' blk' : ''}" style="--c:${c};width:${sz}px;height:${sz}px" aria-hidden="true"><b></b>${dan ? `<u>${'<i></i>'.repeat(dan)}</u>` : ''}</span>`; };
+  return `<span class="ninja${n > 7 ? ' blk' : ''}" style="--c:${c};width:${sz}px;height:${sz}px" aria-hidden="true"><b></b>${dan ? `<u style="font-size:${Math.max(7, Math.round(sz * .17))}px">${ROMAN[dan - 1]}</u>` : ''}</span>`; };
 async function rk() { let r = {}; try { r = await api('/api/rank/floor'); } catch { /* not linked or offline */ } return { n: Math.floor(Number(r.xp) || 0), usd: r.usd }; }
 function rkHeader(n) {
   const el = document.getElementById('hrank'); if (el) el.innerHTML = `${belt(n, 24)}<b class="hr" style="color:${beltTxt(n)}">${n ? BELTS[n - 1] : 'No belt yet'}</b>`;
