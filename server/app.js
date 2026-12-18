@@ -38,7 +38,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
   '.png': 'image/png', '.pdf': 'application/pdf', '.zip': 'application/zip', '.svg': 'image/svg+xml', '.json': 'application/json' };
 const sleep = (ms, signal) => new Promise((r) => { const t = setTimeout(r, ms); signal?.addEventListener('abort', () => { clearTimeout(t); r(); }, { once: true }); });
 
-const HELP = '<b>XETAGON bot</b>\nOpen the B-Jeff terminal';
+const HELP = '<b>XETAGON bot</b>\nOpen the XETAGON terminal';
 
 export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, link, ctrader, social, engine, ctEngine, desk, guards, log = console, background = true, ledger } = {}) {
   store ||= new Store(cfg.dbPath);
