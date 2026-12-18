@@ -15,6 +15,7 @@ function rkHeader(n) {
 }
 async function rkCheckIn() { rkHeader((await rk()).n); }
 async function renderRank() {
+  if (tg) { tg.BackButton.offClick(rkBackH); tg.BackButton.onClick(rkBackH); tg.BackButton.show(); }   // Telegram's Back leaves Rank for Home
   const { n, usd } = await rk(); if (tab !== 'rank') return; rkHeader(n);
   const money = v => '$' + Number(v).toLocaleString('en-US'), next = BELT_USD[n];
   const pct = next && usd != null ? Math.min(100, Math.max(0, usd / next * 100)) : 0;

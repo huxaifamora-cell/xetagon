@@ -68,25 +68,30 @@ const PageNav = (() => {
 })();
 // A page's own sub-menu on the bottom bar. 'Main' brings the primary menu back without leaving the page.
 const subNav = (items, active, pick) => PageNav.set(items, active, pick, { label: 'Main', go: () => PageNav.clear() });
-// BACK on Home, Xtrader and Copy trading: Telegram's Back button and the browser / phone Back step back inside the page, then to Home, and leave the app from Home.
-// Each page steers its own sub-screens; this only keeps one history entry while either page is open, so the browser / phone Back stays inside the app.
-const isMenuPage = (t) => t === 'home' || t === 'station' || t === 'copy';
-let termHist = false, skipPop = 0;
-function termHistSync(t) {
-  if (isMenuPage(t) && !termHist) { history.pushState({ bj: 'term' }, ''); termHist = true; }
-  else if (!isMenuPage(t) && termHist) { termHist = false; skipPop++; history.back(); }
+// BACK, the same everywhere: Telegram's Back button and the browser / phone Back both take ONE step back, and the last step is Home.
+// Home -> leaves the app. Every other page steps back inside itself first (ticket, picker, list, master page...), then goes to Home.
+function appBack() {
+  if (current) return symBack();                                    // a symbol page (it can be open over any tab)
+  if (tab === 'station') return Station.goBack();                   // Xtrader: its sub-screen, else Home
+  if (tab === 'copy') return CopyTab.goBack();                      // Copy trading: its previous screen, else Home
+  if (tab === 'symbols' && radarSub !== 'radar') return wlBackH();  // Watchlist list -> tags -> radar
+  if (tab === 'alerts' && alTab) return alBackH();                  // an Alerts page -> the two cards
+  if (tab === 'guide') return setTab('barracks');
+  if (tab !== 'home') return setTab('home');
+  if (tg) tg.close();                                               // Home: leave the app
 }
+// One extra history entry is kept while the app is open, so the browser / phone Back is caught here and stays inside the app.
+let termHist = false;
+function ensureHist() { if (!termHist) { history.pushState({ bj: 'term' }, ''); termHist = true; } }
 window.addEventListener('popstate', () => {
-  if (skipPop) { skipPop--; return; }
   if (!termHist) return;
-  termHist = false;                                                       // that entry is used up
-  if (tab === 'station') Station.goBack();                                // Xtrader -> its previous screen, or Home
-  else if (tab === 'copy') CopyTab.goBack();                              // Copy trading -> its previous screen, or Home
-  else if (tab === 'home' && tg) tg.close();                              // Home -> leave the app
-  if (isMenuPage(tab) && !termHist) { history.pushState({ bj: 'term' }, ''); termHist = true; }
+  termHist = false;                                                 // that entry is used up
+  const atHome = tab === 'home' && !current;
+  appBack();
+  if (!atHome) ensureHist();                                        // at Home in a plain browser the next Back leaves the page
 });
 function setTab(t) {
-  termHistSync(t);
+  ensureHist(); if (t !== 'copy') CopyTab.unmount();
   PageNav.clear(); tab = t; current = null; liveCtx = null; clearInterval(timer); symReturn = null; Station.unmount();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === (t === 'guide' ? 'barracks' : t)));
   if (tg) { tg.BackButton.offClick(wlBackH); tg.BackButton.offClick(symBack); tg.BackButton.offClick(alBackH); tg.BackButton.offClick(rkBackH); tg.BackButton.hide(); }   // symBack must come off too, or it stays on the Back button after a symbol page and fires on every later Back
@@ -184,7 +189,7 @@ async function renderSymbols() {
 
 // ------------------------------------------------------------ symbol page
 function openSymbol(id) {
-  Radar.unmount(); current = id; tf = 'h1'; ZOOM = {}; liveCtx = null; showAlerts = showDetails = false; clearInterval(timer); Pos.open(id); Trade.open(id); PA.open(id); Snipe.open(id); SMC.open(id);
+  ensureHist(); Radar.unmount(); current = id; tf = 'h1'; ZOOM = {}; liveCtx = null; showAlerts = showDetails = false; clearInterval(timer); Pos.open(id); Trade.open(id); PA.open(id); Snipe.open(id); SMC.open(id);
   if (tg) { tg.BackButton.offClick(wlBackH); tg.BackButton.offClick(alBackH); tg.BackButton.offClick(symBack); tg.BackButton.show(); tg.BackButton.onClick(symBack); }
   liveDock = null; loadSymbol(); timer = setInterval(() => loadSymbol(), 2000);   // live: the chart refreshes every 2 s
 }
