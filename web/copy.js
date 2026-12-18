@@ -84,10 +84,36 @@ const CopyTab = (() => {
   const bindBack = () => { if (tg && tg.BackButton) { tg.BackButton.offClick(backH); tg.BackButton.onClick(backH); tg.BackButton.show(); } };
   const unbindBack = () => { if (tg && tg.BackButton) { tg.BackButton.offClick(backH); tg.BackButton.hide(); } };
 
+  // Primary nav (every screen except the home hub): Discover, Portfolio, Profile, Settings. The open section gets a sub menu row where it has pages of its own.
+  const NAV = [['discover', 'scope', 'Discover'], ['portfolio', 'pulse', 'Portfolio'], ['me', 'id', 'Profile'], ['settings', 'bolt', 'Settings']];
+  const SUBS = {
+    portfolio: [['ops', 'Open copies'], ['follows', 'Masters I copy'], ['ops-recent', 'Copy history']],
+    me: [['m-hub', 'Master profile'], ['f-hub', 'Follower profile']],
+    settings: [['set-acct', 'Account'], ['set-trade', 'Trading'], ['alerts', 'Alerts'], ['set-safe', 'Safety'], ['set-help', 'Help']],
+  };
+  const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols'] };
+  const SEC_PRE = { discover: ['p-symbols'], portfolio: ['e-', 's-', 'x-'], me: ['m-'], settings: ['set-', 'help-', 'alert-', 'sym-', 'p-'] };
+  const SUB_OF = { ops: ['ops'], follows: ['follows', 'hub', 'mode', 'e-', 's-', 'x-'], 'ops-recent': ['ops-recent'], 'm-hub': ['m-hub', 'm-'], 'f-hub': ['f-hub'], 'set-acct': ['set-acct', 'accounts', 'roles'], 'set-trade': ['set-trade', 'set-defaults', 'symbols', 'sym-', 'p-'], alerts: ['alerts', 'alert-'], 'set-safe': ['set-safe'], 'set-help': ['set-help', 'help-'] };
+  const hit = (n, list) => list.some((x) => (x.endsWith('-') ? n.startsWith(x) : n === x));
+  const secOf = (n) => { if (n === 'p-symbols') return 'discover'; const k = Object.keys(SEC_OF); return k.find((s) => SEC_OF[s].includes(n)) || k.find((s) => s !== 'discover' && hit(n, SEC_PRE[s])) || ''; };
+  const subOf = (n, sec) => ((SUBS[sec] || []).find(([id]) => hit(n, SUB_OF[id] || [id])) || [''])[0];
+  const navBar = (name) => {
+    if (name === 'home' || name === 'admin') return '';
+    const sec = secOf(name), subs = SUBS[sec], sub = subs ? subOf(name, sec) : '';
+    return `<nav class="cs-nav" aria-label="Copy trading">${NAV.map(([id, ic, t]) => `<button type="button" data-nav="${id}" class="${id === sec ? 'on' : ''}"${id === sec ? ' aria-current="page"' : ''}>${ico(ic)}<span>${t}</span></button>`).join('')}</nav>`
+      + (subs ? `<div class="cs-subnav" role="tablist">${subs.map(([id, t]) => `<button type="button" role="tab" data-nav="${sec}" data-sub="${id}" class="${id === sub ? 'on' : ''}" aria-selected="${id === sub ? 'true' : 'false'}">${t}</button>`).join('')}</div>` : '');
+  };
+  // Open a section from the nav: the stack becomes Home > section (> sub page), so Back still walks up one level.
+  function navTo(sec, sub) {
+    stopPoll(); msg = ''; stack = [{ name: 'home', params: {} }, { name: sec, params: {} }];
+    if (sub && sub !== sec) stack.push({ name: sub, params: {} });
+    window.scrollTo(0, 0); render();
+  }
+
   function frame(o) {
     const right = o.right || (o.step ? `<span class="cs-step">${o.step}</span>` : '');
     return `<div class="cs"><div class="cs-top"><button class="cs-back" id="cback" aria-label="Back">${ico('back')}</button><span class="cs-sect">${o.sect || 'COPY TRADING'}</span><span class="cs-right">${right}</span></div>
-      ${o.title ? `<h2 class="cs-t1">${o.title}</h2>` : ''}${o.sub ? `<p class="cs-t2">${o.sub}</p>` : ''}<p class="cs-msg" id="cmsg"${msg ? '' : ' style="display:none"'}>${esc(msg)}</p>
+      ${o.nav || ''}${o.title ? `<h2 class="cs-t1">${o.title}</h2>` : ''}${o.sub ? `<p class="cs-t2">${o.sub}</p>` : ''}<p class="cs-msg" id="cmsg"${msg ? '' : ' style="display:none"'}>${esc(msg)}</p>
       <div class="cs-body" id="cbody">${o.body || ''}</div>${o.foot ? `<div class="cs-foot" id="cfoot">${o.foot}</div>` : ''}</div>`;
   }
   async function render() {
@@ -100,8 +126,10 @@ const CopyTab = (() => {
     if (def.load) { try { data = await def.load(s.params); } catch (e) { msg = e.message; data = null; } }
     if (my !== seq || !host.isConnected) return;
     const o = def.draw(s.params, data); if (!o) return;
+    o.nav = navBar(s.name);
     host.innerHTML = frame(o);
     bindBack(); wire(host);
+    host.querySelectorAll('[data-nav]').forEach((b) => b.onclick = () => navTo(b.dataset.nav, b.dataset.sub));
     const bk = document.getElementById('cback'); if (bk) bk.onclick = back;
     if (o.wire) o.wire(host, s.params, data);
   }
