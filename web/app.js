@@ -827,9 +827,9 @@ let bLinks = null;   // the channel / group links (fetched once)
 const BAR_GUIDE_ICON = '<path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 21V5"/>';
 // HOME is the first page: three dog tags (Xtrader, Copy trading, Rank), the same three as the primary menus on the bottom bar. Tapping the XETAGON title comes back here.
 const HOME_TAGS = [
-  ['station', 'Xtrader', 'Your own trades from the bot', '#8B5CF6', '<path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="3.5"/><path d="M6 6l2 2M18 6l-2 2M6 18l2-2M18 18l-2-2"/>'],
-  ['copy', 'Copy trading', 'Masters and followers', '#A78BFA', '<circle cx="12" cy="12" r="1.6"/><path d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/><path transform="rotate(120 12 12)" d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/><path transform="rotate(240 12 12)" d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/>'],
-  ['rank', 'Rank', 'Your level and progress', '#C4B5FD', '<path d="M5 9l7 4 7-4M5 14l7 4 7-4M5 4l7 4 7-4"/>'],
+  ['station', 'Xtrader', 'Your own trades from the bot', '#3B82F6', '<path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="3.5"/><path d="M6 6l2 2M18 6l-2 2M6 18l2-2M18 18l-2-2"/>'],
+  ['copy', 'Copy trading', 'Masters and followers', '#60A5FA', '<circle cx="12" cy="12" r="1.6"/><path d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/><path transform="rotate(120 12 12)" d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/><path transform="rotate(240 12 12)" d="M7.25 3.77A9.5 9.5 0 0116.75 3.77L14 8.54A4 4 0 0010 8.54z"/>'],
+  ['rank', 'Rank', 'Your level and progress', '#93C5FD', '<path d="M5 9l7 4 7-4M5 14l7 4 7-4M5 4l7 4 7-4"/>'],
 ];
 function renderHome() {
   CopyTab.unmount(); Station.unmount(); PageNav.clear();
