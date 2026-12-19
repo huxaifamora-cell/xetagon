@@ -32,6 +32,7 @@ export class CopySocial {
     this.liveGate = null;          // (follower) -> { ok } | { ok: false, reason }: the demo-first rule, set by the app
     this.onResume = null;          // (follower, master): a paused follow was switched back on
     this.rankOf = null;            // (person id) -> belt number 0-17 (0 = no belt yet); the app sets it from the live-balance rank
+    this.slots = null;             // the slot ledger (slots.js), set by the app: with it, a follow needs the master to activate the follower with one slot
   }
   #tell(id, kind, text) { try { if (this.notify && this.hears(id, kind)) this.notify(id, text, kind); } catch { /* a message must never break a request */ } }
   wants(id, kind) { const p = this.profiles.get(id); return !(p && p.notify && p.notify[kind] === false); }
@@ -125,8 +126,13 @@ export class CopySocial {
     const mm = mp.master;
     if (mm.open === false && !fromRequest) return fail('This master is not taking new followers right now.');
     if (mm.maxFollowers > 0 && this.#followerCount(m) >= mm.maxFollowers) return fail('This master has reached their follower limit.');
-    if (mm.approval && !fromRequest) {
-      if (!this.requests.has(k)) { this.requests.set(k, { follower: f, master: m, at: this.now() }); this.#changed(); this.#tell(m, 'master', `${fp.name} asked to copy you. Open the Copy tab (Profile) to approve or decline.`); }
+    const slot = !!(this.slots && this.slots.required(f, m));     // access has to be activated by the master (one slot), so the follow always waits as a request first
+    if ((mm.approval || slot) && !fromRequest) {
+      if (!this.requests.has(k)) {
+        this.requests.set(k, { follower: f, master: m, at: this.now() }); this.#changed();
+        this.#tell(m, 'master', slot ? `${fp.name} asked to copy you. Collect their $${this.slots.followerFee} access fee, then open the Copy tab (Profile, Master profile, Pending followers) and tap Activate. It uses 1 slot (you have ${this.slots.balanceOf(m)}).`
+          : `${fp.name} asked to copy you. Open the Copy tab (Profile) to approve or decline.`);
+      }
       return { ok: true, pending: true };
     }
     const fo = { follower: f, master: m, mode: 'auto', stake: DEFAULTS.stake, account: 'demo', maxOpen: DEFAULTS.maxOpen, sizing: DEFAULTS.sizing, scale: DEFAULTS.scale, paused: false, symbolMode: 'all', symbols: [], skipAbove: 0, reverse: false, stopTotal: 0, risk: normRisk().risk, since: this.now() };   // defaults: automatic copying, but on the demo account with every optional risk rule off (app.js drops to manual when the follower cannot trade yet)
@@ -144,6 +150,7 @@ export class CopySocial {
     if (!this.follows.delete(key(f, m))) { if (asked) this.#changed(); return asked; }
     this.byMaster.get(m)?.delete(f); this.byFollower.get(f)?.delete(m);
     if (this.ledger) this.ledger.forgetFollow(f, m);
+    if (this.slots) this.slots.released(f, m);               // the access ends; the slot stays used
     this.#changed();
     const fp = this.profiles.get(f); this.#tell(m, 'master', `${fp ? fp.name : 'A follower'} stopped following you.`);
     return true;
@@ -153,9 +160,12 @@ export class CopySocial {
   requestedBy(f) { return [...this.requests.values()].filter((r) => r.follower === f).map((r) => r.master); }
   approve(m, f) {
     if (!this.requests.has(key(f, m))) return fail('There is no request from that person.');
+    const slot = !!(this.slots && this.slots.required(f, m));
+    if (slot) { const c = this.slots.canActivate(m); if (!c.ok) return fail(c.reason); }
     const r = this.follow(f, m, { fromRequest: true });
     if (!r.ok) return r;
-    this.#tell(f, 'master', `${this.nameOf(m)} approved your request. Open the Copy tab (Following) to choose your copy settings.`);
+    if (slot && !r.already) this.slots.consume(m, f);          // one slot is used up for good, even if the follower leaves later
+    this.#tell(f, 'master', `${this.nameOf(m)} ${slot ? 'activated your access' : 'approved your request'}. Open the Copy tab (Following) to choose your copy settings.`);
     return { ok: true };
   }
   decline(m, f) {
@@ -255,9 +265,10 @@ export class CopySocial {
   #followerCount(m) { let n = 0; for (const f of this.byMaster.get(m) || []) { const p = this.profiles.get(f); if (p && p.follower) n++; } return n; }
   #card(id, viewer, days = 30) {
     const p = this.profiles.get(id), mm = p.master, rt = this.ratingOf(id);
+    const act = !!(this.slots && viewer !== id && this.slots.required(viewer, id));      // this viewer needs the master's activation (a slot) to copy
     return { id, name: p.name, rank: this.#rank(id), headline: mm.headline, feed: mm.feed, platform: mm.platform, followers: this.#followerCount(id), since: mm.since, you: id === viewer,
       following: this.follows.has(key(viewer, id)), requested: this.requests.has(key(viewer, id)), fav: (this.favs.get(viewer) || new Set()).has(id),
-      style: mm.style || '', symbols: mm.symbols || '', open: mm.open !== false, approval: !!mm.approval, full: mm.maxFollowers > 0 && this.#followerCount(id) >= mm.maxFollowers,
+      style: mm.style || '', symbols: mm.symbols || '', open: mm.open !== false, approval: !!mm.approval || act, activation: act, full: mm.maxFollowers > 0 && this.#followerCount(id) >= mm.maxFollowers,
       rating: rt.avg, reviews: rt.count, rules: this.#publicRules(id), stats: this.ledger ? { days, ...this.ledger.card(id, days) } : null };
   }
   // Masters to discover. sort: followers (default), rank (highest ninja belt first), profit, winrate, trust (most trusted first), rating, new. days: the window the figures cover (7, 30, 90). Filters: q (name, headline, symbols),

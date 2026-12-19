@@ -2,7 +2,10 @@
 import { CTRADER_DEFAULT, CTRADER_NAMES } from './symbols.js';
 const e = process.env;
 
+const pos = (v, d) => { const n = Number(v); return v !== undefined && v !== '' && Number.isFinite(n) && n > 0 ? n : d; };
+
 export function loadConfig() {
+  const supportUser = (e.SUPPORT_USERNAME || '').trim().replace(/^@/, '');
   return {
     botToken: e.BOT_TOKEN || '',
     // Render sets RENDER_EXTERNAL_URL for you, so WEBAPP_URL is optional there.
@@ -28,6 +31,16 @@ export function loadConfig() {
     // The older names BARRACKS_GROUP_URL and BARRACKS_CHANNEL_URL still work if the new ones are not set.
     groupUrl: (e.TELEGRAM_GROUP_URL || e.BARRACKS_GROUP_URL || '').trim(),
     channelUrl: (e.TELEGRAM_CHANNEL_URL || e.BARRACKS_CHANNEL_URL || '').trim(),
+    // Slots (server/slots.js): a follower can copy a master only after the master activates them with one slot. SLOTS_ENFORCED=0 turns the rule off (anyone can follow, as before).
+    // Authorized Agents buy slots from the platform in packs (SLOT_PACK_USD buys SLOT_PACK_SLOTS slots, default $1,000 = 2,000 slots, so $0.50 a slot), masters buy slots from an agent
+    // (SLOT_MASTER_PRICE a slot) and followers pay their master SLOT_FOLLOWER_FEE once. The platform only keeps the slot ledger; it never handles those payments.
+    slotsEnforced: e.SLOTS_ENFORCED !== '0',
+    slotPackUsd: pos(e.SLOT_PACK_USD, 1000),
+    slotPackSlots: Math.floor(pos(e.SLOT_PACK_SLOTS, 2000)),
+    slotMasterPrice: pos(e.SLOT_MASTER_PRICE, 2.5),
+    slotFollowerFee: pos(e.SLOT_FOLLOWER_FEE, 5),
+    // Where people go to ask for Authorized Agent approval: SUPPORT_URL (a t.me or https link), or SUPPORT_USERNAME (a Telegram username), else your Telegram group link.
+    supportUrl: /^https:\/\/[^\s"'<>]+$/.test((e.SUPPORT_URL || '').trim()) ? (e.SUPPORT_URL || '').trim() : /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(supportUser) ? `https://t.me/${supportUser}` : (e.TELEGRAM_GROUP_URL || e.BARRACKS_GROUP_URL || '').trim(),
     // Social pages shown as icons under the Telegram tags on the Community page (full https addresses). A link left empty is not shown.
     socialFacebookUrl: (e.SOCIAL_FACEBOOK_URL || '').trim(),
     socialXUrl: (e.SOCIAL_X_URL || '').trim(),

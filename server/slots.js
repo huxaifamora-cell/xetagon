@@ -1,0 +1,154 @@
+// Slots: how a follower gets access to copy a master.
+//
+//   Platform --> Authorized Agent --> Master --> Follower
+//
+// A slot is just a number in this ledger (nothing to see, copy or share). One slot is used for each follower a master activates.
+//   - The platform credits an Authorized Agent with slots after the agent pays for a pack (default $1,000 = 2,000 slots).
+//   - The agent moves slots to a master (the master pays the agent outside the app).
+//   - The follower asks to copy a master, pays the master the access fee outside the app, and the master activates them: one slot is used up.
+//   - Access lasts until the follower unfollows. The slot does not come back, so a follower who returns needs a new one.
+// Slots never expire. The platform does not handle the money between agent, master and follower: it only keeps this ledger.
+// Only the owner (ADMIN_IDS) can approve an Authorized Agent (people contact support first) and credit a pack.
+// State is small and lives in memory; exportState/importState save it in the Telegram backup file like the rest of copy trading.
+const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
+const fail = (reason) => ({ ok: false, reason });
+const key = (f, m) => `${f}>${m}`;
+export const SLOT_LIMITS = { qtyMax: 1000000, log: 500, name: 30, note: 80 };
+const qtyOf = (v) => { const n = Number(v); return Number.isInteger(n) && String(v).trim() !== '' ? n : NaN; };      // whole numbers only
+
+export class SlotLedger {
+  // exempt(id): people who never need a slot to follow (the owner's own copy account). isMaster(id): has the master role on.
+  constructor({ now = () => Date.now(), enforced = true, exempt = () => false, isMaster = () => true, packSlots = 2000, packUsd = 1000, masterPrice = 2.5, followerFee = 5 } = {}) {
+    Object.assign(this, { now, enforced: !!enforced, exempt, isMaster, packSlots, packUsd, masterPrice, followerFee });
+    this.agents = new Map();      // id -> { active, since, name, username, balance, bought, packs, sold }
+    this.masters = new Map();     // id -> { balance, bought, used }
+    this.activations = new Map(); // "follower>master" -> { follower, master, at }: access in force (removed when the follower unfollows)
+    this.log = [];                // newest last: { at, kind, from, to, qty, by, note }
+    this.onChange = null;         // called after every saved change (the app schedules a backup)
+  }
+  #changed() { try { this.onChange && this.onChange(); } catch { /* saving must never break a request */ } }
+  #add(e) { this.log.push({ at: this.now(), ...e }); if (this.log.length > SLOT_LIMITS.log) this.log.splice(0, this.log.length - SLOT_LIMITS.log); }
+  #master(id) { let m = this.masters.get(id); if (!m) { m = { balance: 0, bought: 0, used: 0 }; this.masters.set(id, m); } return m; }
+
+  // What the platform charges an agent for one slot (pack price divided by pack size, $0.50 with the defaults).
+  get platformPrice() { return this.packSlots > 0 ? this.packUsd / this.packSlots : 0; }
+
+  // ---- who needs a slot
+  // Does this follower need a master's activation (one slot) to copy this master? Not when slots are off or the follower is exempt.
+  required(f) { return this.enforced && !this.exempt(f); }
+  balanceOf(m) { const x = this.masters.get(m); return x ? x.balance : 0; }
+  canActivate(m) { return this.balanceOf(m) > 0 ? { ok: true } : fail('You have no slots left. Buy slots from an Authorized Agent first.'); }
+  // A master activated a follower: one slot is used up for good.
+  consume(m, f) {
+    const x = this.#master(m);
+    if (x.balance < 1) return fail('You have no slots left. Buy slots from an Authorized Agent first.');
+    x.balance -= 1; x.used += 1;
+    this.activations.set(key(f, m), { follower: f, master: m, at: this.now() });
+    this.#add({ kind: 'activate', from: m, to: f, qty: 1 });
+    this.#changed();
+    return { ok: true, balance: x.balance };
+  }
+  // The follower unfollowed: the access ends. The slot stays used.
+  released(f, m) { if (this.activations.delete(key(f, m))) this.#changed(); }
+  activated(f, m) { return this.activations.has(key(f, m)); }
+
+  // ---- Authorized Agents (approved by the owner after the person contacts support)
+  isAgent(id) { const a = this.agents.get(id); return !!(a && a.active); }
+  approveAgent(id, by, { name = '', username = '' } = {}) {
+    if (!Number.isInteger(id) || id <= 0) return fail('Enter a Telegram id (a number).');
+    let a = this.agents.get(id);
+    if (a && a.active) return { ok: true, already: true };
+    if (!a) { a = { active: true, since: this.now(), name: '', username: '', balance: 0, bought: 0, packs: 0, sold: 0 }; this.agents.set(id, a); }
+    a.active = true; if (clean(name, SLOT_LIMITS.name)) a.name = clean(name, SLOT_LIMITS.name); if (/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(String(username))) a.username = String(username);
+    this.#add({ kind: 'agent', to: id, qty: 1, by, note: 'approved' }); this.#changed();
+    return { ok: true };
+  }
+  // Switching an agent off stops sales; their balance and history are kept.
+  removeAgent(id, by) {
+    const a = this.agents.get(id); if (!a || !a.active) return fail('That person is not an Authorized Agent.');
+    a.active = false; this.#add({ kind: 'agent', to: id, qty: 0, by, note: 'removed' }); this.#changed(); return { ok: true };
+  }
+  // Keeps an agent's shown name and Telegram username current when they open the app.
+  touchAgent(id, { name, username } = {}) {
+    const a = this.agents.get(id); if (!a) return;
+    let c = false;
+    if (clean(name, SLOT_LIMITS.name) && a.name !== clean(name, SLOT_LIMITS.name)) { a.name = clean(name, SLOT_LIMITS.name); c = true; }
+    if (/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(String(username || '')) && a.username !== username) { a.username = username; c = true; }
+    if (c) this.#changed();
+  }
+  // The owner credits an agent after the agent paid for a pack: packs (whole packs) or slots (an exact number).
+  creditPack(id, { packs, slots, by, note = '' } = {}) {
+    const a = this.agents.get(id); if (!a || !a.active) return fail('Approve that person as an Authorized Agent first.');
+    const n = slots !== undefined && slots !== null && slots !== '' ? qtyOf(slots) : qtyOf(packs) * this.packSlots;
+    if (!Number.isInteger(n) || n < 1 || n > SLOT_LIMITS.qtyMax) return fail(`Enter a number of packs or slots between 1 and ${SLOT_LIMITS.qtyMax}.`);
+    a.balance += n; a.bought += n; if (!(slots !== undefined && slots !== null && slots !== '')) a.packs += qtyOf(packs);
+    this.#add({ kind: 'pack', to: id, qty: n, by, note: clean(note, SLOT_LIMITS.note) }); this.#changed();
+    return { ok: true, balance: a.balance, credited: n };
+  }
+  // The owner corrects an agent's balance (a mistake, a refund). Negative takes slots away; it never goes below zero.
+  adjust(id, delta, by, note = '') {
+    const a = this.agents.get(id); if (!a) return fail('That person is not an Authorized Agent.');
+    const d = qtyOf(delta); if (!Number.isInteger(d) || d === 0 || Math.abs(d) > SLOT_LIMITS.qtyMax) return fail('Enter a number other than 0.');
+    if (a.balance + d < 0) return fail(`The agent only has ${a.balance} slots.`);
+    a.balance += d; this.#add({ kind: 'adjust', to: id, qty: d, by, note: clean(note, SLOT_LIMITS.note) }); this.#changed();
+    return { ok: true, balance: a.balance };
+  }
+  // An agent moves slots to a master (the master pays the agent outside the app).
+  sell(agentId, masterId, qty) {
+    const a = this.agents.get(agentId); if (!a || !a.active) return fail('Only an Authorized Agent can sell slots.');
+    if (!Number.isInteger(masterId) || !this.isMaster(masterId)) return fail('That person has not switched the master role on.');
+    const n = qtyOf(qty); if (!Number.isInteger(n) || n < 1 || n > SLOT_LIMITS.qtyMax) return fail('Enter how many slots to sell.');
+    if (n > a.balance) return fail(`You only have ${a.balance} slot${a.balance === 1 ? '' : 's'}.`);
+    const m = this.#master(masterId);
+    a.balance -= n; a.sold += n; m.balance += n; m.bought += n;
+    this.#add({ kind: 'sale', from: agentId, to: masterId, qty: n }); this.#changed();
+    return { ok: true, balance: a.balance, masterBalance: m.balance };
+  }
+
+  // ---- reading
+  directory() { return [...this.agents].filter(([, a]) => a.active).map(([id, a]) => ({ id, name: a.name || 'Agent', username: a.username || '', since: a.since })).sort((x, y) => x.since - y.since); }
+  agentView(id) {
+    const a = this.agents.get(id); if (!a || !a.active) return null;
+    return { balance: a.balance, bought: a.bought, packs: a.packs, sold: a.sold, since: a.since, recent: this.recent(id, 12) };
+  }
+  masterView(id) { const m = this.masters.get(id) || { balance: 0, bought: 0, used: 0 }; return { balance: m.balance, bought: m.bought, used: m.used, active: [...this.activations.values()].filter((x) => x.master === id).length }; }
+  recent(id, n = 12) { return this.log.filter((e) => e.from === id || e.to === id).slice(-n).reverse(); }
+  // For the owner: every agent, and where the slots are.
+  overview() {
+    let inAgents = 0, inMasters = 0, used = 0, bought = 0;
+    for (const a of this.agents.values()) { inAgents += a.balance; bought += a.bought; }
+    for (const m of this.masters.values()) { inMasters += m.balance; used += m.used; }
+    return { enforced: this.enforced, packUsd: this.packUsd, packSlots: this.packSlots, bought, inAgents, inMasters, used, activeAccess: this.activations.size,
+      agents: [...this.agents].map(([id, a]) => ({ id, active: a.active, name: a.name, username: a.username, balance: a.balance, bought: a.bought, packs: a.packs, sold: a.sold, since: a.since })).sort((x, y) => y.bought - x.bought),
+      recent: this.log.slice(-15).reverse() };
+  }
+
+  // ---- saving (Telegram backup file)
+  exportState() {
+    return { agents: [...this.agents].map(([id, a]) => ({ id, ...a })), masters: [...this.masters].map(([id, m]) => ({ id, ...m })),
+      activations: [...this.activations.values()], log: this.log };
+  }
+  importState(s) {
+    if (!s || typeof s !== 'object') return 0;
+    const n0 = (v) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 && n <= 1e9 ? n : 0; };
+    let n = 0;
+    for (const v of Array.isArray(s.agents) ? s.agents : []) {
+      const id = Number(v && v.id); if (!Number.isInteger(id) || id <= 0) continue;
+      this.agents.set(id, { active: v.active !== false, since: Number(v.since) || this.now(), name: clean(v.name, SLOT_LIMITS.name), username: /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(String(v.username || '')) ? String(v.username) : '',
+        balance: n0(v.balance), bought: n0(v.bought), packs: n0(v.packs), sold: n0(v.sold) }); n++;
+    }
+    for (const v of Array.isArray(s.masters) ? s.masters : []) {
+      const id = Number(v && v.id); if (!Number.isInteger(id)) continue;
+      this.masters.set(id, { balance: n0(v.balance), bought: n0(v.bought), used: n0(v.used) }); n++;
+    }
+    for (const v of Array.isArray(s.activations) ? s.activations : []) {
+      const f = Number(v && v.follower), m = Number(v && v.master); if (Number.isInteger(f) && Number.isInteger(m)) this.activations.set(key(f, m), { follower: f, master: m, at: Number(v.at) || this.now() });
+    }
+    for (const e of Array.isArray(s.log) ? s.log : []) {
+      if (!e || typeof e.kind !== 'string') continue;
+      this.log.push({ at: Number(e.at) || 0, kind: clean(e.kind, 12), from: Number.isInteger(e.from) ? e.from : undefined, to: Number.isInteger(e.to) ? e.to : undefined, qty: Number.isFinite(Number(e.qty)) ? Number(e.qty) : 0, by: Number.isInteger(e.by) ? e.by : undefined, note: clean(e.note, SLOT_LIMITS.note) });
+    }
+    if (this.log.length > SLOT_LIMITS.log) this.log.splice(0, this.log.length - SLOT_LIMITS.log);
+    return n;
+  }
+}

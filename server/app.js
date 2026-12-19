@@ -12,6 +12,7 @@ import { CTraderData } from './ctraderdata.js';
 import { PriceSource } from './pricesource.js';
 import { DerivLink } from './derivlink.js';
 import { CopySocial } from './copysocial.js';
+import { SlotLedger } from './slots.js';
 import { CopyEngine } from './copyengine.js';
 import { CTraderCopyEngine } from './ctradercopy.js';
 import { CTraderLink } from './ctraderlink.js';
@@ -40,7 +41,7 @@ const sleep = (ms, signal) => new Promise((r) => { const t = setTimeout(r, ms); 
 
 const HELP = '<b>XETAGON bot</b>\nOpen the XETAGON terminal';
 
-export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, link, ctrader, social, engine, ctEngine, desk, guards, log = console, background = true, ledger } = {}) {
+export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, link, ctrader, social, engine, ctEngine, desk, guards, log = console, background = true, ledger, slots } = {}) {
   store ||= new Store(cfg.dbPath);
   svc ||= new Service(store, undefined, log);
   svc.smcAlerts = false; svc.smcOnly = !!cfg.smcOnly; svc.smcParams = { swingLen: cfg.smcSwingLen || 3, internalLen: cfg.smcInternalLen || 2, earlySwingLen: cfg.smcEarlySwingLen };
@@ -57,6 +58,10 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
   ledger ||= social && social.ledger ? social.ledger : new CopyLedger();
   social ||= new CopySocial({ ledger });
   social.ledger ||= ledger;
+  // Slots: a follower copies a master only after the master activates them with one slot (see slots.js). The owner's own account (ADMIN_IDS) never needs one.
+  slots ||= social.slots || new SlotLedger({ enforced: cfg.slotsEnforced === true, exempt: (id) => isAdmin(id), isMaster: (id) => !!(social.profiles.get(id) && social.profiles.get(id).master),
+    packSlots: cfg.slotPackSlots, packUsd: cfg.slotPackUsd, masterPrice: cfg.slotMasterPrice, followerFee: cfg.slotFollowerFee });
+  social.slots ||= slots;
   engine ||= new CopyEngine({ social, link, ledger, mode: cfg.copyEngine || 'off', log,
     notify: async (id, text, kind) => {      // one place where every copy message leaves: the person's own chat, plus each extra group or channel that wants this kind
       if (!bot) return;
@@ -325,6 +330,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (path === '/api/ctrader/watch' && req.method === 'POST') return ctraderWatch(res, user, await readJson(req));
     if (path === '/api/ctrader/unlink' && req.method === 'POST') return json(res, 200, { ok: ctrader.unlink(user.id), note: 'Also remove the app in your cTrader ID settings.' });
     if (path.startsWith('/api/station/')) return stationApi(path, req, res, user, q);
+    if (path.startsWith('/api/slots/')) return slotsApi(path, req, res, user);
     if (path.startsWith('/api/copy/')) return copyApi(path, req, res, user);
     // ---- Link Deriv (test): start the login, list what Deriv returns, unlink. Balances only, nothing is saved across restarts.
     if (path === '/api/link/start' && req.method === 'GET') {
@@ -509,12 +515,60 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     return { engine: engine.mode, masters: masters.length, followers: [...social.profiles].filter(([, p]) => p.follower).length, follows: social.follows.size, pausedFollows: [...social.follows.values()].filter((f) => f.paused).length,
       pendingRequests: social.requests.size, avgLagMs: lags.length ? Math.round(lags.reduce((x, y) => x + y, 0) / lags.length) : null, deriv: engine.adminView(), ctrader: ctEngine.adminView() };
   };
+  // ---- Slots and Authorized Agents (slots.js). The platform keeps the ledger only; agents, masters and followers settle payments between themselves.
+  const dm = (id, text) => { if (bot) Promise.resolve().then(() => bot.send(id, text)).catch(() => {}); };
+  const slotsInfo = (uid) => ({ enforced: slots.enforced, exempt: isAdmin(uid), followerFee: slots.followerFee, masterPrice: slots.masterPrice, platformPrice: slots.platformPrice, packUsd: slots.packUsd, packSlots: slots.packSlots,
+    support: cfg.supportUrl || '', admin: isAdmin(uid), agent: slots.agentView(uid) ? { ...slots.agentView(uid), recent: named(slots.agentView(uid).recent) } : null, master: slots.masterView(uid) });
+  const named = (list) => list.map((e) => ({ ...e, fromName: e.from ? social.nameOf(e.from) : '', toName: e.to ? social.nameOf(e.to) : '' }));
+  const slotsAdmin = () => { const o = slots.overview(); return { ...o, agents: o.agents.map((a) => ({ ...a, name: a.name || social.nameOf(a.id) })), recent: named(o.recent) }; };
+  async function slotsApi(path, req, res, user) {
+    const get = req.method === 'GET', post = req.method === 'POST';
+    const bad = (reason) => json(res, 400, { error: reason });
+    const id = (v) => { const n = Number(v); return Number.isInteger(n) ? n : null; };
+    social.touch(user.id, user.first_name);
+    if (slots.isAgent(user.id)) slots.touchAgent(user.id, { name: user.first_name, username: user.username });
+    if (path === '/api/slots/me' && get) return json(res, 200, slotsInfo(user.id));
+    if (path === '/api/slots/agents' && get) return json(res, 200, { agents: slots.directory(), support: cfg.supportUrl || '' });
+    if (path === '/api/slots/admin' && get) return isAdmin(user.id) ? json(res, 200, slotsAdmin()) : json(res, 403, { error: 'Not allowed.' });
+    if (!post) return json(res, 404, { error: 'not found' });
+    const b = await readJson(req);
+    if (path === '/api/slots/sell') {                                // an Authorized Agent moves slots to a master (the master pays the agent outside the app)
+      const m = id(b.master); if (m === null) return bad('Pick a master.');
+      const r = slots.sell(user.id, m, b.qty);
+      if (!r.ok) return bad(r.reason);
+      tell(m, 'master', `${social.nameOf(user.id)} (Authorized Agent) added ${Math.floor(Number(b.qty))} slot${Math.floor(Number(b.qty)) === 1 ? '' : 's'} to your account. You now have ${r.masterBalance}.`);
+      return json(res, 200, { ok: true, ...slotsInfo(user.id), masterBalance: r.masterBalance });
+    }
+    if (!path.startsWith('/api/slots/admin/')) return json(res, 404, { error: 'not found' });
+    if (!isAdmin(user.id)) return json(res, 403, { error: 'Not allowed.' });
+    const a = id(b.agent);
+    if (path === '/api/slots/admin/agent') {                         // approve (active: true) or remove (active: false) an Authorized Agent, after the person contacted support
+      if (a === null) return bad('Enter the Telegram id of the agent.');
+      const r = b.active === false ? slots.removeAgent(a, user.id) : slots.approveAgent(a, user.id, { name: social.profiles.has(a) ? social.nameOf(a) : '' });
+      if (!r.ok) return bad(r.reason);
+      if (!r.already) dm(a, b.active === false ? 'You are no longer an Authorized Agent on XETAGON.' : 'You are now an Authorized Agent on XETAGON. Open the Copy tab (Profile, Slots) to see your agent desk. Your slots are added when your pack payment is confirmed.');
+      return json(res, 200, slotsAdmin());
+    }
+    if (path === '/api/slots/admin/pack') {                          // credit slots after the agent paid for a pack
+      if (a === null) return bad('Enter the Telegram id of the agent.');
+      const r = slots.creditPack(a, { packs: b.packs, slots: b.slots, by: user.id, note: b.note });
+      if (!r.ok) return bad(r.reason);
+      dm(a, `${r.credited} slot${r.credited === 1 ? '' : 's'} added to your agent desk. You now have ${r.balance}.`);
+      return json(res, 200, slotsAdmin());
+    }
+    if (path === '/api/slots/admin/adjust') {                        // correct a balance (a mistake, a refund)
+      if (a === null) return bad('Enter the Telegram id of the agent.');
+      const r = slots.adjust(a, b.delta, user.id, b.note);
+      return r.ok ? json(res, 200, slotsAdmin()) : bad(r.reason);
+    }
+    return json(res, 404, { error: 'not found' });
+  }
   async function copyApi(path, req, res, user) {
     social.touch(user.id, user.first_name);
     const get = req.method === 'GET', post = req.method === 'POST', linked = () => link.enabled && link.status(user.id).linked;
     const bad = (reason) => json(res, 400, { error: reason });
     const id = (v) => { const n = Number(v); return Number.isInteger(n) ? n : null; };
-    if (path === '/api/copy/me' && get) return json(res, 200, { ...social.me(user.id), id: user.id, admin: isAdmin(user.id), demoFirst: { need: Number(cfg.copyDemoFirst) || 0, done: ledger.closedCopies(user.id, 'demo'), exempt: isAdmin(user.id) }, linked: !!linked(), ctLinked: ctrader.enabled && ctrader.status(user.id).linked, ctScope: ctrader.enabled ? ctrader.status(user.id).scope : null, engine: engine.mode, pendingOffers: activity(user.id).offers.length, balance: ctEngine.fbal.get(user.id) ?? null });
+    if (path === '/api/copy/me' && get) return json(res, 200, { ...social.me(user.id), id: user.id, admin: isAdmin(user.id), demoFirst: { need: Number(cfg.copyDemoFirst) || 0, done: ledger.closedCopies(user.id, 'demo'), exempt: isAdmin(user.id) }, linked: !!linked(), ctLinked: ctrader.enabled && ctrader.status(user.id).linked, ctScope: ctrader.enabled ? ctrader.status(user.id).scope : null, engine: engine.mode, slots: slotsInfo(user.id), pendingOffers: activity(user.id).offers.length, balance: ctEngine.fbal.get(user.id) ?? null });
     if (path === '/api/copy/symbols' && get) {                     // every symbol cTrader offers, for the Symbols settings page
       // Someone who linked cTrader gets the list of their own account (their broker's names). Everybody else, and anyone whose own list fails, gets the server's shared list: no linking needed.
       if (ctrader.enabled && ctrader.status(user.id).linked) { const r = await ctrader.allSymbols(user.id); if (r.ok) return json(res, 200, { symbols: r.symbols }); }
@@ -774,11 +828,13 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     log.info(`restored ${ctrader.importLinks((backup.extra || {}).ct)} cTrader links (encrypted) from the Telegram backup`);
     log.info(`restored ${ledger.importState((backup.extra || {}).cl)} copy-trading records from the Telegram backup`);
     log.info(`restored ${social.importState((backup.extra || {}).cs)} copy-trading profiles and ${engine.importState((backup.extra || {}).ce)} open copied trades and ${ctEngine.importState((backup.extra || {}).cc)} open cTrader copies from the Telegram backup`);
+    log.info(`restored ${slots.importState((backup.extra || {}).sl)} slot records from the Telegram backup`);
     // dl = the linked Deriv logins, ENCRYPTED with DERIV_LINK_KEY. Without that key the file is useless to anyone. With linking off, the saved ones are carried over untouched.
-    const extra = () => ({ xp: store.exportXp(), ranks: store.exportRanks(), bf: store.exportBalanceFloors(), pa: store.exportPriceAlerts(), sf: store.exportSniper(), tg: store.exportGuards(), dl: link.enabled ? link.exportLinks() : ((backup.extra || {}).dl || {}), cs: social.exportState(), cl: ledger.exportState(), ce: engine.exportState(), cc: ctEngine.exportState(), ct: ctrader.enabled ? ctrader.exportLinks() : ((backup.extra || {}).ct || {}) });
+    const extra = () => ({ xp: store.exportXp(), ranks: store.exportRanks(), bf: store.exportBalanceFloors(), pa: store.exportPriceAlerts(), sf: store.exportSniper(), tg: store.exportGuards(), dl: link.enabled ? link.exportLinks() : ((backup.extra || {}).dl || {}), cs: social.exportState(), sl: slots.exportState(), cl: ledger.exportState(), ce: engine.exportState(), cc: ctEngine.exportState(), ct: ctrader.enabled ? ctrader.exportLinks() : ((backup.extra || {}).ct || {}) });
     store.onUsersChanged = () => backup.schedule(() => store.exportUsers(), extra);
     link.onChange = () => { backup.schedule(() => store.exportUsers(), extra); resync(); };
     social.onChange = () => { backup.schedule(() => store.exportUsers(), extra); resync(); };
+    slots.onChange = () => backup.schedule(() => store.exportUsers(), extra);
     engine.onChange = () => backup.schedule(() => store.exportUsers(), extra);
     ledger.onChange = () => backup.schedule(() => store.exportUsers(), extra);
     ctEngine.onChange = () => backup.schedule(() => store.exportUsers(), extra);
@@ -903,7 +959,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     store.close?.();
   }
 
-  return { server, start, stop, svc, store, notify, checkPriceAlerts, checkSniperFlows, smc, prices, desk, stn };
+  return { server, start, stop, svc, store, notify, checkPriceAlerts, checkSniperFlows, smc, prices, desk, stn, slots, social };
 }
 
 // ------------------------------------------------------------ main
