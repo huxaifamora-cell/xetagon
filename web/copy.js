@@ -91,7 +91,7 @@ const CopyTab = (() => {
 
   // Primary nav = the bottom bar, the same PageNav Xtrader uses: Discover, Portfolio, Profile, Settings. Each section's own page is its submenu (cards for its pages).
   const NAV = [['discover', 'scope', 'Discover'], ['portfolio', 'pulse', 'Portfolio'], ['me', 'id', 'Profile'], ['settings', 'bolt', 'Settings']];
-  const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm', 'p-symbols'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols', 'admin'] };
+  const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm', 'p-symbols'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub', 'slots', 'agents', 'a-apply', 'a-desk'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols', 'admin', 'admin-slots'] };
   const SEC_PRE = { portfolio: ['e-', 's-', 'x-'], me: ['m-'], settings: ['set-', 'help-', 'alert-', 'sym-', 'p-'] };
   const hit = (n, list) => list.some((x) => (x.endsWith('-') ? n.startsWith(x) : n === x));
   const secOf = (n) => { const k = Object.keys(SEC_OF); return k.find((x) => SEC_OF[x].includes(n)) || k.find((x) => hit(n, SEC_PRE[x] || [])) || 'discover'; };
@@ -170,7 +170,7 @@ const CopyTab = (() => {
     const st = m.stats || {}, pos = (st.profit || 0) >= 0;
     const act = m.you ? '' : m.following ? `<button class="cs-btn ghost" data-go="hub" data-p="${P({ m: m.id })}">Rules ${ico('chev')}</button>`
       : m.requested ? '<button class="cs-btn ghost" disabled>Requested</button>' : !m.open ? '<button class="cs-btn" disabled>Closed to new followers</button>' : m.full ? '<button class="cs-btn" disabled>Follower limit reached</button>'
-      : `<button class="cs-btn" data-fm="${m.id}">${ico('plus')}${m.approval ? 'Ask to follow' : 'Follow'}</button>`;
+      : `<button class="cs-btn" data-fm="${m.id}">${ico('plus')}${m.activation ? 'Get access' : m.approval ? 'Ask to follow' : 'Follow'}</button>`;
     const rib = m.you ? ['YOU', 'ro'] : m.following ? ['FOLLOWING', 'ro'] : [m.style ? STYLES[m.style] : 'MASTER', 'tr'];       // the ribbon: same strip as TRADING / DEMO on the Cockpit tags
     const meterBox = st.trustScore ? `${meter(st.trustScore)}<b>${st.trustScore}/10</b>` : '<em>not enough trades yet</em>';
     return `<div class="cs-dt" data-go="profile" data-p="${P({ id: m.id })}"><i class="cs-dt-hole"></i><div class="cs-dt-in">
@@ -217,7 +217,7 @@ const CopyTab = (() => {
   }
   const followFoot = (d) => d.you ? '' : d.following ? btn(`Rules ${ico('chev')}`, { id: 'frules' }) + lnk(d.paused ? 'Resume copying' : 'Pause copying', 'fpause')
     : d.requested ? btn('Requested (cancel)', { id: 'funf', cls: 'ghost' }) : !d.open ? btn('Closed to new followers', { dis: 1 }) : d.full ? btn('Follower limit reached', { dis: 1 })
-    : btn(`${ico('plus')}${d.approval ? 'Ask to follow' : 'Follow'}`, { id: 'ffollow' });
+    : btn(`${ico('plus')}${d.activation ? 'Get access' : d.approval ? 'Ask to follow' : 'Follow'}`, { id: 'ffollow' });
   function wireFollowFoot(root, d) {
     const q = (id) => root.querySelector('#' + id);
     if (q('ffollow')) q('ffollow').onclick = () => go('facct', { m: d.id });
@@ -319,8 +319,8 @@ const CopyTab = (() => {
     return { sect: 'FOLLOW', title: 'Confirm follow', sub: 'Check and go.', step: '2/2',
       body: `<div class="cs-sumr"><span>Master</span><b>${esc(d.name)}</b></div><div class="cs-sumr"><span>Rules</span><b>All off (you set them)</b></div><div class="cs-sumr"><span>Account</span><b>${p.account === 'live' ? 'Live' : 'Demo'}</b></div><div class="cs-sumr"><span>Mode</span><b>${canAuto() && defMode() === 'auto' ? 'Auto-copy' : 'Manual copy'}</b></div>`
         + (canAuto() ? '' : '<p class="cs-hint">Link cTrader with the trading permission to use auto-copy. Until then each trade is offered to you to copy by hand.</p><div class="row"><button type="button" class="btn sm" data-ctlink>LINK CTRADER</button></div>')
-        + (d.approval ? '<p class="cs-hint">This master approves each follower. You will get a message when they answer.</p>' : ''),
-      foot: btn(`${ico('check')}${d.approval ? 'Ask to follow' : 'Start following'}`, { id: 'fgo' }) + lnk('Change something', 'fchange'),
+        + (d.activation ? `<p class="cs-hint">Access costs $${sl().followerFee}, paid once to the master. Ask below, pay the master, and they activate you. You copy them until you unfollow.</p>` : d.approval ? '<p class="cs-hint">This master approves each follower. You will get a message when they answer.</p>' : ''),
+      foot: btn(`${ico('check')}${d.activation ? 'Ask for access' : d.approval ? 'Ask to follow' : 'Start following'}`, { id: 'fgo' }) + lnk('Change something', 'fchange'),
       wire(root) { root.querySelector('#fchange').onclick = back; root.querySelector('#fgo').onclick = (e) => { e.target.disabled = true; startFollow(p.m, p.account); }; } };
   } };
   const canAuto = () => !!(me && me.ctLinked && me.ctScope === 'trading');
@@ -331,7 +331,7 @@ const CopyTab = (() => {
   async function startFollow(m, account) {
     if (!me.follower && !(await setRole('follower', true))) return render();
     const r = await call('/api/copy/follow', { master: m }); if (!r) return render();
-    if (r.pending) { ls.set('cpyKit' + m, JSON.stringify({ account })); msg = 'Request sent. You will get a message when they answer.'; }
+    if (r.pending) { ls.set('cpyKit' + m, JSON.stringify({ account })); msg = slotsOn() && !sl().exempt ? `Request sent. Pay the master the $${sl().followerFee} access fee and they will activate you. You will get a message.` : 'Request sent. You will get a message when they answer.'; }
     else { await applyFollow(m, account); msg = 'You are following. Copies start on your demo account unless you chose live.'; }
     await loadMe(); stack = [{ name: 'portfolio', params: {} }, { name: 'follows', params: {} }]; render();
   }
@@ -738,7 +738,7 @@ const CopyTab = (() => {
         + tile('alerts', {}, 'bell', 'Alerts', 'Telegram messages')
         + tile('set-safe', {}, 'shield', 'Safety', allPaused ? 'All copying is paused' : 'Pause all, confirmations')
         + tile('set-help', {}, 'flag', 'Help', 'Guide, glossary, report a problem')
-        + (me.admin ? tile('admin', {}, 'shield', 'Admin', 'Copy engine status') : '')) };
+        + (me.admin ? tile('admin', {}, 'shield', 'Admin', 'Copy engine status') + tile('admin-slots', {}, 'shield', 'Agents & slots', 'Approve agents, add slots') : '')) };
   } };
   S['set-acct'] = { draw() {
     const mm = me.master;
@@ -817,7 +817,7 @@ const CopyTab = (() => {
   S.me = { draw() {
     const mm = me.master, req = mm ? mm.requests.length : 0, nf = fl().length;
     return { sect: 'COPY TRADING · PROFILE', title: 'Profile', sub: 'Your setup.',
-      body: tagsOf((tile) => tile('m-hub', {}, 'flag', 'Master profile', mm ? `${mm.followers} follower${mm.followers === 1 ? '' : 's'}` : 'Let others copy you', req ? String(req) : '')        + tile('f-hub', {}, 'id', 'Follower profile', me.follower ? (nf ? `Following ${nf}` : 'Not following anyone yet') : 'Copy other masters')) };
+      body: tagsOf((tile) => tile('m-hub', {}, 'flag', 'Master profile', mm ? `${mm.followers} follower${mm.followers === 1 ? '' : 's'}` : 'Let others copy you', req ? String(req) : '')        + tile('f-hub', {}, 'id', 'Follower profile', me.follower ? (nf ? `Following ${nf}` : 'Not following anyone yet') : 'Copy other masters') + (slotsOn() ? tile('slots', {}, 'bolt', 'Slots & agents', sl().agent ? `Agent desk, ${sl().agent.balance} to sell` : me.master ? `${slotBal()} slots left` : 'Authorized Agents') : '')) };
   } };
   // Follower profile: the follower's own corner of the Profile. Masters I copy now lives in Portfolio.
   S['f-hub'] = { draw() {
@@ -1105,7 +1105,7 @@ const CopyTab = (() => {
     return { sect: 'COPY TRADING · MASTER PROFILE', title: 'Master profile', sub: mm.sharingPaused ? '<span class="down">Sharing is paused</span>' : `${mm.followers} follower${mm.followers === 1 ? '' : 's'}`,
       body: tagsOf((tile) => tile('m-page', {}, 'id', 'Public profile', esc(mm.headline || 'Headline, about, style')) + tile('m-symbols', {}, 'scope', 'Instruments I trade', symParse(mm.symbols).length ? `${symParse(mm.symbols).length} on, followers see them` : 'Switch on the ones you trade') + tile('m-who', {}, 'users', 'Follower settings', `${mm.open ? 'Taking new followers' : 'Closed'}, ${mm.approval ? 'you approve each' : 'anyone'}`)
         + tile('m-sl', {}, 'shield', 'Follower protection', ru.requireSl === 'off' ? 'No stop loss rule' : ru.requireSl === 'block' ? 'Stop loss required' : 'Stop loss flagged') + tile('m-promise', {}, 'flag', 'Risk limits', ru.declaredDdPct ? `Drawdown up to ${ru.declaredDdPct}%` : 'Drawdown, open trades, lot size')
-        + tile('m-pass', {}, 'link', 'Re-share copied trades', ru.passOn ? 'Shared with my followers' : 'Kept to myself') + tile('m-requests', {}, 'bell', 'Pending followers', mm.requests.length ? `${mm.requests.length} waiting` : 'None waiting', mm.requests.length ? String(mm.requests.length) : '') + tile('m-notes', {}, 'pulse', 'Trade comments', 'Tell followers why')),
+        + tile('m-pass', {}, 'link', 'Re-share copied trades', ru.passOn ? 'Shared with my followers' : 'Kept to myself') + (slotsOn() ? tile('slots', {}, 'bolt', 'Slots', slotBal() + ' left') : '') + tile('m-requests', {}, 'bell', 'Pending followers', mm.requests.length ? `${mm.requests.length} waiting` : 'None waiting', mm.requests.length ? String(mm.requests.length) : '') + tile('m-notes', {}, 'pulse', 'Trade comments', 'Tell followers why')),
       foot: btn(`${ico('share')}Share my page`, { id: 'mshare', cls: 'ghost' }) + lnk('Switch off the master role', 'moff'),
       wire(root) {
         root.querySelector('#mshare').onclick = async () => { try { const p = await api('/api/copy/master?id=' + me.id); share(p.shareUrl, me.name); } catch (e) { flash(e.message); } };
@@ -1192,8 +1192,8 @@ const CopyTab = (() => {
   } };
   S['m-requests'] = { draw() {
     const mm = me.master; if (!mm) return gone;
-    return { sect: 'MASTER PROFILE', title: 'Pending followers', sub: mm.approval ? 'People waiting for your answer.' : 'Only needed when you approve each follower.',
-      body: mm.requests.length ? mm.requests.map((r) => `<div class="cs-mc"><div class="cs-hd">${avatar()}<span class="cs-tx"><b>${ninja(r.rank, 26)}${esc(r.name)}</b></span></div><div class="cs-two"><button class="cs-btn" data-approve="${r.follower}">Approve</button><button class="cs-btn ghost" data-decline="${r.follower}">Decline</button></div></div>`).join('') : '<p class="cs-empty">No requests waiting.</p>',
+    return { sect: 'MASTER PROFILE', title: 'Pending followers', sub: slotsOn() ? `Each activation uses 1 slot for good. You have ${slotBal()} left.` : mm.approval ? 'People waiting for your answer.' : 'Only needed when you approve each follower.',
+      body: (slotsOn() ? `<p class="cs-hint">Collect the $${sl().followerFee} access fee from the person first, then tap Activate. They copy you until they unfollow.</p>` + (slotBal() < 1 ? note('You have no slots left. Buy slots from an Authorized Agent to activate followers.') + '<div class="cs-two"><button class="cs-btn" data-go="agents">Find an Authorized Agent</button></div>' : '') : '') + (mm.requests.length ? mm.requests.map((r) => `<div class="cs-mc"><div class="cs-hd">${avatar()}<span class="cs-tx"><b>${ninja(r.rank, 26)}${esc(r.name)}</b></span></div><div class="cs-two"><button class="cs-btn" data-approve="${r.follower}">${slotsOn() ? 'Activate' : 'Approve'}</button><button class="cs-btn ghost" data-decline="${r.follower}">Decline</button></div></div>`).join('') : '<p class="cs-empty">No requests waiting.</p>'),
       wire(root) {
         root.querySelectorAll('[data-approve]').forEach((b) => b.onclick = async () => { if (await call('/api/copy/approve', { follower: Number(b.dataset.approve) })) refresh(); });
         root.querySelectorAll('[data-decline]').forEach((b) => b.onclick = async () => { if (await call('/api/copy/decline', { follower: Number(b.dataset.decline) })) refresh(); });
@@ -1214,6 +1214,116 @@ const CopyTab = (() => {
     return { sect: 'COPY TRADING · ADMIN', title: 'Admin', sub: `${a.masters} master${a.masters === 1 ? '' : 's'}, ${a.followers} follower${a.followers === 1 ? '' : 's'}, ${a.follows} follow${a.follows === 1 ? '' : 's'} (${a.pausedFollows} paused). Avg lag ${a.avgLagMs === null ? 'unknown' : sec(a.avgLagMs)}.`,
       body: side('cTrader', a.ctrader) + lab('Recent problems') + (errs.length ? errs.map((e) => row(`${new Date(e.at).toLocaleTimeString()} ${esc(e.symbol || '')}`, esc(e.reason || ''))).join('') : '<p class="cs-hint">None.</p>'),
       foot: btn('Refresh', { id: 'admr', cls: 'ghost' }), wire(root) { root.querySelector('#admr').onclick = () => render(); } };
+  } };
+
+  // ---------------------------------------------------------------- slots and Authorized Agents (server/slots.js)
+  // Platform > Authorized Agent > Master > Follower. A slot is a number in a ledger: the agent moves slots to a master, the master uses one to activate a follower.
+  // The platform never handles the money between them; it only keeps the ledger.
+  const sl = () => (me && me.slots) || {};
+  const slotsOn = () => !!sl().enforced;
+  const slotBal = () => (sl().master && sl().master.balance) || 0;
+  const usd = (n) => { const v = Math.round(Number(n || 0) * 100) / 100; return '$' + (Number.isInteger(v) ? v.toLocaleString('en-US') : v.toFixed(2)); };
+  const cnt = (n) => Number(n || 0).toLocaleString('en-US');
+  const when = (t) => (t ? new Date(t).toLocaleDateString() : '');
+  const supportGo = () => {
+    const u = sl().support;
+    if (!u) return flash('The support contact is not set up yet. Ask in the community group.');
+    if (tg && tg.openTelegramLink && /^https:\/\/t\.me\//.test(u)) tg.openTelegramLink(u); else if (tg && tg.openLink) tg.openLink(u); else window.open(u, '_blank');
+  };
+  const openUser = (name) => { const u = 'https://t.me/' + name; if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u, '_blank'); };
+  const evRow = (e, who) => {         // one line of the slot history; who = the viewer's id (0 = the owner's view)
+    const n = (x) => esc(x || 'Someone'), q = e.qty;
+    let t;
+    if (e.kind === 'pack') t = who ? `+${q} slots from the platform` : `+${q} slots to ${n(e.toName)}`;
+    else if (e.kind === 'adjust') t = `${q > 0 ? '+' : ''}${q} slots, correction${who ? '' : ' for ' + n(e.toName)}`;
+    else if (e.kind === 'sale') t = who ? (e.from === who ? `Sold ${q} to ${n(e.toName)}` : `Bought ${q} from ${n(e.fromName)}`) : `${n(e.fromName)} sold ${q} to ${n(e.toName)}`;
+    else if (e.kind === 'activate') t = who ? (e.from === who ? `Activated ${n(e.toName)}` : `Activated by ${n(e.fromName)}`) : `${n(e.fromName)} activated ${n(e.toName)}`;
+    else if (e.kind === 'agent') t = `${who ? 'You were' : n(e.toName) + ' was'} ${e.note === 'removed' ? 'removed as an agent' : 'approved as an Authorized Agent'}`;
+    else t = esc(e.kind);
+    return row(t, when(e.at) + (e.note && e.kind !== 'agent' ? ' · ' + esc(e.note) : ''));
+  };
+  const loadSlots = () => api('/api/slots/me').then((x) => { me.slots = x; return x; }).catch(() => null);
+
+  S.slots = { load: loadSlots, draw(p, x) {
+    x = x || sl();
+    const mm = x.master || { balance: 0, used: 0, active: 0 }, ag = x.agent;
+    if (!x.enforced) return { sect: 'COPY TRADING · SLOTS', title: 'Slots', sub: 'Switched off.', body: note('Slots are switched off on this server. Anyone can follow a master.') };
+    return { sect: 'COPY TRADING · SLOTS', title: 'Slots', sub: `A follower copies a master once the master activates them with 1 slot. The follower pays the master ${usd(x.followerFee)}, once.`,
+      body: (me.master ? lab('My slots') + `<div class="cs-sumr"><span>Slots left</span><b>${mm.balance}</b></div><div class="cs-sumr"><span>Followers activated</span><b>${mm.used}</b></div><div class="cs-sumr"><span>Copying me now</span><b>${mm.active}</b></div>`
+          + `<p class="cs-hint">Authorized Agents sell slots to masters at about ${usd(x.masterPrice)} each. A slot is used up for good when you activate a follower. If they unfollow, it does not come back.</p>` : '<p class="cs-hint">Switch on the master role (Profile, Master profile) to buy slots and activate followers.</p>')
+        + tagsOf((tile) => tile('agents', {}, 'users', 'Authorized Agents', 'Buy slots from an official agent') + (ag ? tile('a-desk', {}, 'bolt', 'Agent desk', `${ag.balance} to sell`) : tile('a-apply', {}, 'id', 'Become an agent', 'Contact support'))
+          + (x.admin ? tile('admin-slots', {}, 'shield', 'Agents & slots', 'Owner only') : '')) };
+  } };
+  S.agents = { load: () => api('/api/slots/agents').catch(() => null), draw(p, d) {
+    const list = d ? d.agents : [];
+    return { sect: 'COPY TRADING · SLOTS', title: 'Authorized Agents', sub: 'Buy slots only from agents listed here. Support approves every agent.',
+      body: list.length ? list.map((a) => `<div class="cs-mc"><div class="cs-hd">${avatar()}<span class="cs-tx"><b>${esc(a.name)}</b><span>${a.username ? '@' + esc(a.username) : 'No username shown yet'}</span></span></div>${a.username ? `<div class="cs-two"><button class="cs-btn" data-dm="${esc(a.username)}">Message</button></div>` : ''}</div>`).join('') : '<p class="cs-empty">No Authorized Agents yet.</p>',
+      foot: btn('Contact support', { id: 'asup', cls: 'ghost' }),
+      wire(root) { root.querySelectorAll('[data-dm]').forEach((b) => b.onclick = () => openUser(b.dataset.dm)); root.querySelector('#asup').onclick = supportGo; } };
+  } };
+  S['a-apply'] = { draw() {
+    const x = sl();
+    return { sect: 'COPY TRADING · SLOTS', title: 'Become an Authorized Agent', sub: 'Authorized Agents sell slots to masters.',
+      body: row('You pay the platform', `${usd(x.platformPrice)} a slot, in packs (${usd(x.packUsd)} = ${cnt(x.packSlots)} slots)`) + row('You sell to masters', `About ${usd(x.masterPrice)} a slot, agreed with each master`)
+        + row('Masters sell access', `${usd(x.followerFee)} once per follower`)
+        + note('To apply, contact support. Support decides who becomes an Authorized Agent and adds your slots once your pack payment is confirmed. Nobody earns anything for bringing in other agents or masters, only from slots that followers use.'),
+      foot: btn('Contact support', { id: 'asup' }), wire(root) { root.querySelector('#asup').onclick = supportGo; } };
+  } };
+  let pick = null;                                    // the master an agent is selling to
+  let lastAid = '';                                   // the agent id the owner typed last, kept so the next step does not need it again
+  S['a-desk'] = { load: loadSlots, draw(p, x) {
+    const ag = x && x.agent;
+    if (!ag) return { sect: 'COPY TRADING · SLOTS', title: 'Agent desk', body: '<p class="cs-empty">This desk is for Authorized Agents.</p>' };
+    return { sect: 'COPY TRADING · AGENT DESK', title: 'Agent desk', sub: `${ag.balance} slot${ag.balance === 1 ? '' : 's'} to sell`,
+      body: `<div class="cs-sumr"><span>Slots to sell</span><b>${ag.balance}</b></div><div class="cs-sumr"><span>Sold to masters</span><b>${ag.sold}</b></div><div class="cs-sumr"><span>Added by the platform</span><b>${ag.bought}</b></div>`
+        + lab('Sell slots to a master') + `<p class="cs-hint">Agree the price with the master first (about ${usd(x.masterPrice)} a slot). Collect their payment outside the app, then send the slots here.</p>`
+        + '<div class="cs-add"><input class="cs-in" id="aq" maxlength="40" placeholder="Master name"><button class="cs-btn ghost sm" id="afind">Find</button></div><div id="apick"></div>'
+        + '<div class="cs-add"><input class="cs-in" id="aqty" type="number" inputmode="numeric" min="1" step="1" placeholder="Slots"><button class="cs-btn sm" id="asell">Send slots</button></div>'
+        + lab('Recent') + (ag.recent.length ? ag.recent.map((e) => evRow(e, me.id)).join('') : '<p class="cs-hint">Nothing yet.</p>'),
+      wire(root) {
+        const box = root.querySelector('#apick');
+        const shown = () => { box.innerHTML = pick ? `<p class="cs-hint">Selling to <b>${esc(pick.name)}</b></p>` : ''; };
+        shown();
+        root.querySelector('#afind').onclick = async () => {
+          const q = root.querySelector('#aq').value.trim(); if (q.length < 2) return flash('Type at least 2 letters of the master name.');
+          try {
+            const r = await api('/api/copy/masters?q=' + encodeURIComponent(q)); flash('');
+            box.innerHTML = r.masters.length ? r.masters.slice(0, 5).map((m) => `<button class="cs-btn ghost" data-pick="${m.id}" data-name="${esc(m.name)}">${esc(m.name)}</button>`).join('') : '<p class="cs-hint">No master found with that name. They must switch the master role on first.</p>';
+            box.querySelectorAll('[data-pick]').forEach((b) => b.onclick = () => { pick = { id: Number(b.dataset.pick), name: b.dataset.name }; shown(); });
+          } catch (e) { flash(e.message); }
+        };
+        root.querySelector('#asell').onclick = () => {
+          const qty = Math.floor(Number(root.querySelector('#aqty').value));
+          if (!pick) return flash('Find and pick the master first.');
+          if (!(qty >= 1)) return flash('Enter how many slots to send.');
+          ask(`Send ${qty} slot${qty === 1 ? '' : 's'} to ${pick.name}?`, async () => {
+            if (await call('/api/slots/sell', { master: pick.id, qty })) { const nm = pick.name; pick = null; msg = `Sent ${qty} slot${qty === 1 ? '' : 's'} to ${nm}.`; await refresh(); }
+          });
+        };
+      } };
+  } };
+  S['admin-slots'] = { load: () => api('/api/slots/admin').catch(() => null), draw(p, a) {
+    if (!a) return { sect: 'COPY TRADING · ADMIN', title: 'Agents & slots', body: '<p class="cs-empty">Not available.</p>' };
+    const agents = a.agents.map((x) => `<div class="cs-r cs-go" data-aid="${x.id}"><span class="cs-tx"><b>${esc(x.name || 'Agent')}${x.username ? ' @' + esc(x.username) : ''}${x.active ? '' : ' (removed)'}</b><span>id ${x.id} · ${x.balance} left · added ${x.bought} (${x.packs} pack${x.packs === 1 ? '' : 's'}) · sold ${x.sold}</span></span></div>`).join('');
+    return { sect: 'COPY TRADING · ADMIN', title: 'Agents & slots', sub: a.enforced ? 'Slots are on: followers need a master to activate them.' : 'Slots are switched off (SLOTS_ENFORCED=0).',
+      body: row('Slots with agents', String(a.inAgents)) + row('Slots with masters', String(a.inMasters)) + row('Slots used so far', String(a.used)) + row('Followers with access now', String(a.activeAccess))
+        + lab('Agents (tap one to fill the id)') + (agents || '<p class="cs-hint">No agents yet.</p>')
+        + lab('Agent') + `<input class="cs-in" id="aid" type="number" inputmode="numeric" placeholder="Agent Telegram id" value="${esc(lastAid)}">`
+        + '<div class="cs-two"><button class="cs-btn" id="aok">Approve agent</button><button class="cs-btn ghost" id="arm">Remove agent</button></div>'
+        + lab('Add slots after a pack payment') + `<div class="cs-add"><input class="cs-in" id="apacks" type="number" inputmode="numeric" min="1" step="1" value="1"><button class="cs-btn sm" id="apack">Add packs</button></div><p class="cs-hint">1 pack = ${usd(a.packUsd || 1000)} = ${cnt(a.packSlots || 2000)} slots.</p>`
+        + '<div class="cs-add"><input class="cs-in" id="aslots" type="number" inputmode="numeric" min="1" step="1" placeholder="Exact slots"><button class="cs-btn ghost sm" id="aexact">Add slots</button></div>'
+        + '<div class="cs-add"><input class="cs-in" id="adelta" type="number" inputmode="numeric" step="1" placeholder="Correction, e.g. -50"><button class="cs-btn ghost sm" id="afix">Correct</button></div>'
+        + lab('Recent') + (a.recent.length ? a.recent.map((e) => evRow(e, 0)).join('') : '<p class="cs-hint">Nothing yet.</p>'),
+      wire(root) {
+        const aid = () => Number(root.querySelector('#aid').value), val = (i) => Number(root.querySelector('#' + i).value);
+        const go2 = async (path, body, done) => { if (!Number.isInteger(aid()) || aid() <= 0) return flash('Enter the agent Telegram id first.'); lastAid = String(aid()); if (await call(path, { agent: aid(), ...body })) { msg = done; await refresh(); } };
+        root.querySelectorAll('[data-aid]').forEach((r) => r.onclick = () => { root.querySelector('#aid').value = r.dataset.aid; });
+        root.querySelector('#aok').onclick = () => go2('/api/slots/admin/agent', { active: true }, 'Agent approved.');
+        root.querySelector('#arm').onclick = () => ask('Remove this agent? Their slots stay, but they cannot sell.', () => go2('/api/slots/admin/agent', { active: false }, 'Agent removed.'));
+        root.querySelector('#apack').onclick = () => { const n = val('apacks'); if (!(n >= 1)) return flash('Enter the number of packs.'); ask(`Add ${n} pack${n === 1 ? '' : 's'} (${cnt(n * (a.packSlots || 2000))} slots) to this agent?`, () => go2('/api/slots/admin/pack', { packs: n }, 'Slots added.')); };
+        root.querySelector('#aexact').onclick = () => { const n = val('aslots'); if (!(n >= 1)) return flash('Enter the number of slots.'); ask(`Add ${n} slots to this agent?`, () => go2('/api/slots/admin/pack', { slots: n }, 'Slots added.')); };
+        root.querySelector('#afix').onclick = () => { const n = val('adelta'); if (!n) return flash('Enter a number other than 0.'); ask(`Change this agent's balance by ${n}?`, () => go2('/api/slots/admin/adjust', { delta: n }, 'Balance corrected.')); };
+      } };
   } };
 
   window.addEventListener('ctrader-linked', () => { if (host && host.isConnected) refresh(); });   // linked from a warning: load the page again
