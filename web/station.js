@@ -365,7 +365,7 @@ const Station = (() => {
     if (!list) { try { await ensureList(); } catch { /* the strip just stays empty */ } if (my !== seq || !alive()) return; }
     if (!ins) {
       Trade.release();
-      body().innerHTML = `<div class="card st-empty"><h4>No target selected</h4><p class="small">${favStrip(true) ? 'Pick one of your starred symbols, or any other instrument.' : 'Pick an instrument to see its chart and trade it.'}</p>${favStrip(true)}<div class="row"><button class="btn" id="stPick">ADD MORE TRADING INSTRUMENTS</button></div></div>`;
+      body().innerHTML = `<div class="card st-empty"><h4>No trading symbols selected</h4><p class="small">${favStrip(true) ? 'Pick one of your starred symbols, or any other instrument.' : 'Pick an instrument to see its chart and trade it.'}</p>${favStrip(true)}<div class="row"><button class="btn" id="stPick">ADD MORE TRADING INSTRUMENTS</button></div></div>`;
       wireFavs(body());
       document.getElementById('stPick').onclick = () => { picking = true; bindBack(); go('arsenal'); }; return;
     }
