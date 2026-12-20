@@ -94,6 +94,12 @@ test('a payout: matured, wallet active, enough Stars: one batch in TON at $0.013
   const v = p.meView(10); assert.deepEqual([v.ready, v.waiting, v.paidStars, v.paidCount, v.recent[0].status], [0, 0, 1000, 1, 'sent']);
   assert.ok(dms.some(([id, t]) => id === 10 && /Payout sent: 1,000 Stars/.test(t)));
   assert.equal((await p.run()).note, 'Nothing to pay right now.'); assert.equal(chain.sent.length, 1);   // never paid twice
+  const adm = p.adminView(); assert.deepEqual([adm.earnedStars, adm.paidStars, adm.owedStars, adm.starUsd], [1000, 1000, 0, 0.013]);
+  p.credit(lot('a9', 11, 400, clock.t)); assert.deepEqual([p.adminView().earnedStars, p.adminView().owedStars], [1400, 400]);
+  const q = new Payouts({ now: () => clock.t, log: quiet }); q.importState(JSON.parse(JSON.stringify(p.exportState())));
+  assert.deepEqual([q.adminView().earnedStars, q.adminView().paidStars, q.adminView().owedStars], [1400, 1000, 400]);
+  const legacy = JSON.parse(JSON.stringify(p.exportState())); delete legacy.earned;                       // a backup from before the total existed is rebuilt from what it holds
+  const l2 = new Payouts({ now: () => clock.t, log: quiet }); l2.importState(legacy); assert.equal(l2.adminView().earnedStars, 1400);
 });
 
 test('the minimum: small earnings wait and add up; everyone due goes in one transaction', async () => {
@@ -208,6 +214,24 @@ test('without a payout wallet (sending off) earnings are still recorded and the 
   p.credit(lot('a1', 10, 250, 1_800_000_000_000)); const v = p.meView(10);
   assert.deepEqual([v.enabled, v.waiting, v.readyNano], [false, 250, '']);
   assert.equal(p.adminView().enabled, false);
+});
+
+test('safe to withdraw: the bot\'s Stars minus what sellers are owed (less what the payout wallet already covers) minus refunds still to be made', async () => {
+  const { p, chain, clock, wallet } = world();                                                 // $2 a TON, $0.013 a Star
+  wallet(10); p.credit(lot('a1', 10, 4000, clock.t)); p.credit(lot('a2', 11, 1000, clock.t));   // 5,000 Stars owed
+  assert.deepEqual(await p.withdrawView(null), { known: false });                              // the balance could not be read: no number is made up
+  chain.bal = 0n; await p.run();
+  let w = await p.withdrawView(60000, 100);                                                    // empty payout wallet: all 5,000 must still be converted and sent there
+  assert.deepEqual([w.known, w.owedStars, w.walletStars, w.topUpStars, w.keepStars, w.safeStars], [true, 5000, 0, 5000, 5100, 54900]);
+  assert.ok(Math.abs(Number(w.topUpNano) / 1e9 - 32.5) < 1e-6);                               // 5,000 Stars = $65 = 32.5 TON
+  chain.bal = 20_000_000_000n; await p.run();                                                  // 20 TON in the wallet (minus the 0.05 kept for fees) is worth about 3,069 Stars
+  w = await p.withdrawView(60000, 100);
+  assert.deepEqual([w.walletStars, w.topUpStars, w.keepStars, w.safeStars], [3069, 1931, 2031, 57969]);
+  chain.bal = 1_000_000_000_000n; await p.run();                                               // the wallet covers everyone: only refunds must stay
+  w = await p.withdrawView(60000, 100); assert.deepEqual([w.topUpStars, w.keepStars, w.safeStars], [0, 100, 59900]);
+  w = await p.withdrawView(50, 100); assert.equal(w.safeStars, 0);                             // never negative
+  const off = new Payouts({ now: () => clock.t, log: quiet }); off.credit(lot('z', 10, 700, clock.t));   // sending not set up: the wallet counts for nothing
+  w = await off.withdrawView(2000); assert.deepEqual([w.walletStars, w.topUpStars, w.safeStars], [0, 700, 1300]);
 });
 
 test('price: two sources must agree, one is enough if the other is down, a wild jump or no answer pays nothing', async () => {

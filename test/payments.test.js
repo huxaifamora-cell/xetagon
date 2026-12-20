@@ -136,6 +136,7 @@ test('paid but not deliverable: the Stars are refunded by themselves; if Telegra
   await pay.paid(sp(o2), 1);
   assert.equal(pay.orders.get(o2.id).status, 'unfulfilled'); assert.equal(pay.adminView().attention.length, 1);
   assert.ok(sent.some(([id, t]) => id === 1 && /refunded to you automatically/.test(t)));
+  assert.equal(pay.refundStars(), o2.stars);                                                  // those Stars must stay in the bot until they are given back
   assert.equal(await pay.settle(), 0);                                                        // too early: the first retry waits a minute
   clock.tick(61 * 1000);
   assert.equal(await pay.settle(), 1); assert.equal(pay.orders.get(o2.id).status, 'unfulfilled');   // refused again: waits longer
@@ -163,6 +164,7 @@ test('a payment that matches no order and whose refund is refused is refunded la
   const p = sp({ stars: 99, id: 'ffffffffff' });
   assert.equal((await pay.paid(p, 2)).refunded, false);
   assert.equal(pay.strays.size, 1); assert.equal(pay.adminView().strays, 1);
+  assert.equal(pay.refundStars(), 99);
   assert.ok(sent.some(([id, t]) => id === 2 && /refunded to you automatically/.test(t)));
   const saved = JSON.parse(JSON.stringify(pay.exportState()));
   const again = new Payments({ now: pay.now, bot, slots, social: s, notify: () => {}, log: quiet }); again.importState(saved);
@@ -255,6 +257,7 @@ test('routes: invoice, Telegram approval and paid message through the bot update
     paymentsEnabled: true, payOrderMinutes: 30 };
   const sent = [], answers = [], refunds = []; let inv = 0;
   const bot = { send(id, t) { sent.push([id, t]); return Promise.resolve(); }, stop() {}, poll() {}, setMenuButton() { return Promise.resolve(); },
+    call: async (m) => (m === 'getMyStarBalance' ? { amount: 51000, nanostar_amount: 0 } : {}),
     createStarsInvoice: async () => `https://t.me/$route${++inv}`, answerPreCheckout: async (id, ok, why) => { answers.push([id, ok, why]); }, refundStars: async (u, c) => { refunds.push([u, c]); } };
   const app = createApp({ cfg, store: new Store(':memory:'), deriv: { close() {} }, bot, log: quiet, background: false });
   const port = await app.start(0), base = `http://127.0.0.1:${port}`;
@@ -323,6 +326,12 @@ test('routes: invoice, Telegram approval and paid message through the bot update
     assert.equal((await bob('/api/payout/admin')).status, 403);
     assert.equal((await owner('/api/payout/admin')).body.waiting, 875);
     assert.equal((await owner('/api/slots/admin')).body.payouts.waiting, 875);
+    // platform earnings: only the pack counts as the platform's own income; the rest was collected for sellers
+    const adm2 = (await owner('/api/slots/admin')).body;
+    assert.deepEqual(adm2.payments.revenue, { packStars: 50000, packOrders: 1 });
+    assert.deepEqual([adm2.payouts.earnedStars, adm2.payouts.paidStars, adm2.payouts.owedStars], [875, 0, 875]);
+    // how much can safely be withdrawn: the bot holds 51,000 Stars; 875 of them belong to sellers who are not paid yet (sending is off, so the wallet covers nothing)
+    const wd = adm2.withdraw; assert.deepEqual([wd.known, wd.botStars, wd.owedStars, wd.keepStars, wd.safeStars], [true, 51000, 875, 875, 50125]);
   } finally { await app.stop(); }
 });
 
@@ -333,4 +342,17 @@ test('routes: payments stay off without a bot or with PAYMENTS=0, and then slots
   const bot = { send: async () => {}, stop() {}, poll() {}, setMenuButton: async () => {} };
   const off = createApp({ cfg: { ...cfg, botToken: TOKEN, paymentsEnabled: false }, store: new Store(':memory:'), deriv: { close() {} }, bot, log: quiet, background: false });
   assert.equal(off.payments, undefined); assert.equal(off.slots.autoPay, false); await off.stop();
+});
+
+test('platform income is counted for good: it survives a restart and the trimming of old orders', async () => {
+  const { pay, slots, sp, s, bot } = world({ agentSlots: 0 });
+  for (let i = 0; i < 3; i++) { const o = pay.createOrder({ kind: 'pack', buyer: 10, qty: 2 }).order; await pay.paid(sp(o), 10); }
+  assert.deepEqual(pay.adminView().revenue, { packStars: 300000, packOrders: 3 });
+  const saved = JSON.parse(JSON.stringify(pay.exportState()));
+  const again = new Payments({ now: pay.now, bot, slots, social: s, notify: () => {}, log: quiet }); again.importState(saved);
+  assert.deepEqual(again.adminView().revenue, { packStars: 300000, packOrders: 3 });
+  const old = JSON.parse(JSON.stringify(saved)); delete old.revenue;                                  // a backup from before this total existed: counted from the orders it still has
+  const older = new Payments({ now: pay.now, bot, slots, social: s, notify: () => {}, log: quiet }); older.importState(old);
+  assert.deepEqual(older.adminView().revenue, { packStars: 300000, packOrders: 3 });
+  again.orders.clear(); assert.deepEqual(again.adminView().revenue, { packStars: 300000, packOrders: 3 });   // trimmed orders do not reduce it
 });
