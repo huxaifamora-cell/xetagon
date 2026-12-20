@@ -120,8 +120,8 @@ test('before Telegram takes the Stars, an order that can no longer be delivered 
   assert.match(pay.preCheckout(q(o, 1)).reason, /no longer has enough slots/);
 });
 
-test('paid but not deliverable: the Stars are refunded by themselves; if that fails the owner can retry, refund or close', async () => {
-  const w = world({ agentSlots: 10 }), { pay, slots, bot, sent, sp } = w;
+test('paid but not deliverable: the Stars are refunded by themselves; if Telegram refuses, settle() keeps trying until it goes through', async () => {
+  const w = world({ agentSlots: 10 }), { pay, slots, bot, sent, sp, clock } = w;
   const o = pay.createOrder({ kind: 'slots', buyer: 1, agent: 10, qty: 8 }).order;
   slots.adjust(10, -5, 9, 'correction');                                                      // the slots went away after Telegram approved
   const p = sp(o);
@@ -129,19 +129,74 @@ test('paid but not deliverable: the Stars are refunded by themselves; if that fa
   assert.deepEqual([pay.orders.get(o.id).status, bot.refunds], ['refunded', [[1, p.telegram_payment_charge_id]]]);
   assert.ok(sent.some(([id, t]) => id === 1 && /could not be completed/.test(t) && /refunded/.test(t)));
   assert.equal(slots.balanceOf(1), 0);
-  // Telegram refuses the refund: the order waits for the owner
+  // Telegram refuses the refund: nobody presses anything, the order is refunded again later by itself
   bot.failRefund = true; slots.adjust(10, 100, 9, 'again');
   const o2 = pay.createOrder({ kind: 'slots', buyer: 1, agent: 10, qty: 50 }).order; slots.adjust(10, -100, 9, 'again');
   await pay.paid(sp(o2), 1);
   assert.equal(pay.orders.get(o2.id).status, 'unfulfilled'); assert.equal(pay.adminView().attention.length, 1);
-  assert.equal((await pay.resolve(o2.id, 'refund')).ok, false);                                // still refused
-  slots.adjust(10, 200, 9, 'restock');
-  assert.equal((await pay.resolve(o2.id, 'retry')).ok, true); assert.equal(slots.balanceOf(1), 50);
-  assert.match((await pay.resolve(o2.id, 'retry')).reason, /Only an unfulfilled/);
-  bot.failRefund = false;
-  const o3 = pay.createOrder({ kind: 'slots', buyer: 1, agent: 10, qty: 150 }).order; bot.failRefund = true; slots.adjust(10, -150, 9, 'x');
-  await pay.paid(sp(o3), 1); bot.failRefund = false;
-  assert.equal((await pay.resolve(o3.id, 'refund')).ok, true); assert.equal(pay.orders.get(o3.id).status, 'refunded');
+  assert.ok(sent.some(([id, t]) => id === 1 && /refunded to you automatically/.test(t)));
+  assert.equal(await pay.settle(), 0);                                                        // too early: the first retry waits a minute
+  clock.tick(61 * 1000);
+  assert.equal(await pay.settle(), 1); assert.equal(pay.orders.get(o2.id).status, 'unfulfilled');   // refused again: waits longer
+  assert.equal(pay.adminView().attention[0].retries, 1);
+  clock.tick(30 * 1000); assert.equal(await pay.settle(), 0);                                 // the pause grows
+  bot.failRefund = false; clock.tick(60 * 60 * 1000);
+  assert.equal(await pay.settle(), 1);
+  assert.equal(pay.orders.get(o2.id).status, 'refunded'); assert.equal(pay.adminView().attention.length, 0);
+  assert.ok(sent.some(([id, t]) => id === 1 && /was refunded/.test(t)));
+  assert.equal(await pay.settle(), 0);                                                        // nothing left to do
+  assert.equal(typeof pay.resolve, 'undefined');                                              // there is no manual repair any more
+});
+
+test('a delivery that throws is a failed delivery: the buyer is refunded, the payment is not lost', async () => {
+  const w = world({ agentSlots: 10 }), { pay, slots, bot, sp } = w;
+  const o = pay.createOrder({ kind: 'slots', buyer: 1, agent: 10, qty: 3 }).order;
+  const real = slots.sell; slots.sell = () => { throw new Error('boom'); };
+  const r = await pay.paid(sp(o), 1); slots.sell = real;
+  assert.equal(r.ok, false); assert.equal(pay.orders.get(o.id).status, 'refunded'); assert.equal(bot.refunds.length, 1);
+});
+
+test('a payment that matches no order and whose refund is refused is refunded later by itself, and survives a restart', async () => {
+  const { pay, bot, sent, sp, clock, slots, s } = world();
+  bot.failRefund = true;
+  const p = sp({ stars: 99, id: 'ffffffffff' });
+  assert.equal((await pay.paid(p, 2)).refunded, false);
+  assert.equal(pay.strays.size, 1); assert.equal(pay.adminView().strays, 1);
+  assert.ok(sent.some(([id, t]) => id === 2 && /refunded to you automatically/.test(t)));
+  const saved = JSON.parse(JSON.stringify(pay.exportState()));
+  const again = new Payments({ now: pay.now, bot, slots, social: s, notify: () => {}, log: quiet }); again.importState(saved);
+  assert.equal(again.strays.size, 1);                                                         // saved and restored with the backup
+  bot.failRefund = false; clock.tick(61 * 1000);
+  assert.equal(await again.settle(), 1);
+  assert.deepEqual(bot.refunds, [[2, p.telegram_payment_charge_id]]); assert.equal(again.strays.size, 0);
+});
+
+test('bulk: an agent buys 2,000 slots or more at a time, never fewer', async () => {
+  const { pay, slots, sp } = world({ agentSlots: 0 });
+  assert.equal(slots.packSlots, 2000);
+  assert.equal(new SlotLedger({ packSlots: 100 }).packSlots, 2000);                           // a smaller pack is lifted to the bulk floor
+  const three = pay.createOrder({ kind: 'pack', buyer: 10, qty: 3 }).order;
+  assert.deepEqual([three.stars, three.qty], [150000, 3]);
+  await pay.paid(sp(three), 10); assert.equal(slots.agentView(10).balance, 6000);
+  for (const bad of [0, -1, 1.5, 11, 'x']) assert.equal(pay.createOrder({ kind: 'pack', buyer: 10, qty: bad }).ok, false);
+  const stub = new Payments({ bot: {}, slots: { isAgent: () => true, packSlots: 500 }, social: { nameOf: () => 'x' }, log: quiet });   // a ledger that would sell a smaller pack
+  assert.match(stub.createOrder({ kind: 'pack', buyer: 10, qty: 1 }).reason, /2,000 slots or more/);
+});
+
+test('followers: the request waits for the payment, nobody activates it by hand, and an unpaid request disappears by itself', async () => {
+  const { s, pay, slots, sp, clock } = world({ agentSlots: 0, masterSlots: 5 });
+  const o = pay.createOrder({ kind: 'access', buyer: 2, master: 1 }).order; s.follow(2, 1);
+  assert.equal(s.requests.size, 1);
+  assert.match(s.approve(1, 2).reason, /activated automatically/);                            // the master cannot activate (or decline) a follower who is paying
+  assert.match(s.decline(1, 2).reason, /paying for access/);
+  assert.equal(slots.balanceOf(1), 5);
+  pay.cancel(o.id, 2); assert.equal(s.requests.size, 0);                                      // cancelled: no request is left behind
+  const o2 = pay.createOrder({ kind: 'access', buyer: 3, master: 1 }).order; s.follow(3, 1);
+  clock.tick(31 * 60 * 1000); pay.sweep(); assert.equal(s.requests.size, 0);                  // expired: the same
+  assert.equal(pay.orders.get(o2.id).status, 'expired');
+  const o3 = pay.createOrder({ kind: 'access', buyer: 2, master: 1 }).order; s.follow(2, 1);
+  await pay.paid(sp(o3), 2);                                                                  // paid: activated by the payment itself
+  assert.equal(s.follows.has('2>1'), true); assert.equal(slots.balanceOf(1), 4);
 });
 
 test('a payment that matches no open order of that person is refunded straight away', async () => {
@@ -194,7 +249,7 @@ const login = (id, name) => {
   p.set('hash', createHmac('sha256', createHmac('sha256', 'WebAppData').update(TOKEN).digest()).update(check).digest('hex'));
   return p.toString();
 };
-test('routes: invoice, Telegram approval and paid message through the bot updates, follower activated; manual selling is switched off', async () => {
+test('routes: invoice, Telegram approval and paid message through the bot updates, follower activated; manual selling and manual activation are switched off', async () => {
   const cfg = { botToken: TOKEN, webappUrl: '', port: 0, dbPath: ':memory:', requireAuth: true, pollSeconds: 60, derivUrls: [], derivAppId: '1', adminIds: [9], slotsEnforced: true, slotPackStars: 50000, slotPackSlots: 2000, slotMasterStars: 125, slotFollowerStars: 250, supportUrl: '',
     paymentsEnabled: true, payOrderMinutes: 30 };
   const sent = [], answers = [], refunds = []; let inv = 0;
@@ -215,12 +270,19 @@ test('routes: invoice, Telegram approval and paid message through the bot update
     assert.equal(app.payments.enabled, true);
     const me0 = (await bob('/api/pay/me')).body; assert.deepEqual([me0.enabled, me0.currency], [true, 'XTR']);
     assert.equal((await bob('/api/copy/me')).body.slots.pay.enabled, true);
-    await owner('/api/slots/admin/agent', { agent: 10 }); await owner('/api/slots/admin/pack', { agent: 10, slots: 20 });
+    await owner('/api/slots/admin/agent', { agent: 10 });
+    assert.equal((await owner('/api/slots/admin/pack', { agent: 10, slots: 20 })).status, 400);       // nothing is added or corrected by hand while payments are on
+    assert.equal((await owner('/api/slots/admin/adjust', { agent: 10, delta: 5 })).status, 400);
+    assert.equal((await agent('/api/pay/order', { kind: 'pack', qty: 0 })).status, 400);
+    assert.equal((await agent('/api/slots/me')).body.minBulkSlots, 2000);
+    const pk = (await agent('/api/pay/order', { kind: 'pack', qty: 1 })).body.order; assert.equal(pk.stars, 50000);
+    assert.equal(await telegramPays(pk, 10), true);                                                   // the agent pays Stars: 2,000 slots arrive by themselves
+    assert.equal((await agent('/api/slots/me')).body.agent.balance, 2000);
     await master('/api/copy/role', { role: 'master', headline: 'gold' });
     assert.equal((await agent('/api/slots/sell', { master: 1, qty: 1 })).status, 400);              // manual selling is off: payments run in the app
     // the master buys 5 slots from the agent, with Stars
     const buy = (await master('/api/pay/order', { kind: 'slots', agent: 10, qty: 5 })).body.order;
-    assert.deepEqual([buy.status, buy.stars, buy.link], ['pending', 625, 'https://t.me/$route1']);
+    assert.deepEqual([buy.status, buy.stars, buy.link], ['pending', 625, 'https://t.me/$route2']);
     assert.equal((await bob(`/api/pay/order?id=${buy.id}`)).status, 404);                           // only the people in the payment can see it
     assert.equal(await telegramPays(buy, 1), true);
     assert.equal((await master(`/api/pay/order?id=${buy.id}`)).body.order.status, 'paid');
@@ -236,13 +298,16 @@ test('routes: invoice, Telegram approval and paid message through the bot update
     assert.equal((await bob('/api/pay/me')).body.orders[0].status, 'paid');
     // Telegram is told no when someone else tries to pay Bob's order, and no Stars are taken
     const cara = await as(3, 'Cara')('/api/pay/order', { kind: 'access', master: 1 }); assert.equal(cara.status, 200);
+    assert.equal((await master('/api/copy/approve', { follower: 3 })).status, 400);                  // no manual activation while she pays
+    assert.equal((await master('/api/copy/decline', { follower: 3 })).status, 400);
     assert.equal(await telegramPays(cara.body.order, 4), false);
     assert.equal((await as(3, 'Cara')('/api/pay/cancel', { id: cara.body.order.id })).status, 200);
     assert.equal(await telegramPays(cara.body.order, 3), false);                                    // cancelled orders cannot be paid
+    assert.equal((await master('/api/copy/me')).body.master.requests.length, 0);                    // and her request went away with it
     // the owner's view
     assert.equal((await bob('/api/pay/admin')).status, 403);
-    const adm = (await owner('/api/pay/admin')).body; assert.deepEqual([adm.paid, adm.totalStars], [2, 875]);
-    assert.equal((await owner('/api/slots/admin')).body.payments.paid, 2);
+    const adm = (await owner('/api/pay/admin')).body; assert.deepEqual([adm.paid, adm.totalStars], [3, 50875]);
+    assert.equal((await owner('/api/slots/admin')).body.payments.paid, 3);
     assert.equal(refunds.length, 0);
     // a payment that arrives with no matching order is refunded
     await app.onUpdate({ update_id: 3, message: { chat: { id: 2 }, from: { id: 2 }, successful_payment: { currency: 'XTR', total_amount: 99, invoice_payload: 'ffffffffff', telegram_payment_charge_id: 'stray' } } });
