@@ -1,3 +1,4 @@
+import { friendlyOf } from '../server/payouts.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
@@ -312,6 +313,16 @@ test('routes: invoice, Telegram approval and paid message through the bot update
     // a payment that arrives with no matching order is refunded
     await app.onUpdate({ update_id: 3, message: { chat: { id: 2 }, from: { id: 2 }, successful_payment: { currency: 'XTR', total_amount: 99, invoice_payload: 'ffffffffff', telegram_payment_charge_id: 'stray' } } });
     assert.deepEqual(refunds, [[2, 'stray']]);
+    // earnings: 100% of what was collected for them, no fee (the agent for the slots order, the master for the follower's access order)
+    assert.deepEqual([(await master('/api/payout/me')).body.waiting, (await agent('/api/payout/me')).body.waiting], [250, 625]);
+    assert.equal((await master('/api/payout/me')).body.enabled, false);                              // sending stays off until PAYOUT_MNEMONIC is set; earnings are kept meanwhile
+    assert.equal((await master('/api/payout/wallet', { address: 'nonsense' })).status, 400);
+    const good = friendlyOf('12'.repeat(32));
+    const set = await master('/api/payout/wallet', { address: good }); assert.equal(set.status, 200); assert.equal(set.body.next.friendly, good);
+    assert.equal((await master('/api/payout/wallet', { clear: true })).status, 200);
+    assert.equal((await bob('/api/payout/admin')).status, 403);
+    assert.equal((await owner('/api/payout/admin')).body.waiting, 875);
+    assert.equal((await owner('/api/slots/admin')).body.payouts.waiting, 875);
   } finally { await app.stop(); }
 });
 
