@@ -209,3 +209,17 @@ body.nav-off .cs-foot{bottom:0}
 .cs-st2-n .cs-i{width:16px;height:16px;stroke-width:2.6}
 .cs-st2.done .cs-st2-n{background:rgba(0,200,83,.2);color:var(--up)}
 .cs-st2.done .cs-tx b{color:var(--hint);font-weight:500}
+
+/* ======== v4: one bottom bar, sections at the top ======== */
+#tabs button[data-tab]{flex:1 1 0!important}
+#subnav{position:sticky;top:0;z-index:7;display:flex;gap:8px;max-width:760px;margin:0 auto;padding:8px 12px;overflow-x:auto;scrollbar-width:none;background:linear-gradient(var(--bg) 72%,transparent)}
+#subnav::-webkit-scrollbar{display:none}
+#subnav button{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 14px;border:0;border-radius:999px;background:rgba(255,255,255,.06);color:var(--hint);font:600 13.5px var(--head);letter-spacing:0;text-transform:none;white-space:nowrap;transition:background .15s,color .15s}
+#subnav button svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#subnav button.on{background:var(--btn);color:#fff}
+#subnav button:active{transform:scale(.97)}
+/* grouped settings */
+.cs-card{margin:0 0 4px;padding:0 16px;border:1px solid var(--edge);border-radius:18px;background:var(--card)}
+.cs-card>.cs-r:first-child{border-top:0}
+.cs-card .cs-r{cursor:pointer}
+.cs-card .cs-r:has(.cs-sw){cursor:default}

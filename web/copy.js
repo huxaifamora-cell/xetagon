@@ -209,7 +209,7 @@ const CopyTab = (() => {
           + (masters.length ? masters.map(mcard).join('') + (list.next ? '<p class="cs-hint">Showing the first 25. Search to narrow it down.</p>' : '') : '<p class="cs-empty">No masters match. Change the search or the filters.</p>'),
         wire(root) {
           const inp = root.querySelector('#cq'); inp.onkeydown = (e) => { if (e.key === 'Enter') { F.q = inp.value; render(); } }; inp.onsearch = () => { F.q = inp.value; render(); };
-          root.querySelectorAll('[data-fm]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); go('facct', { m: Number(b.dataset.fm) }); });
+          root.querySelectorAll('[data-fm]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); go('fconfirm', { m: Number(b.dataset.fm), account: 'demo' }); });
           root.querySelectorAll('.cs-mc button[data-go], .cs-dt button[data-go]').forEach((b) => b.addEventListener('click', (e) => e.stopPropagation()));
         } };
     } };
@@ -239,7 +239,7 @@ const CopyTab = (() => {
     : btn(`${ico('plus')}${d.activation ? 'Get access' : d.approval ? 'Ask to follow' : 'Follow'}`, { id: 'ffollow' });
   function wireFollowFoot(root, d) {
     const q = (id) => root.querySelector('#' + id);
-    if (q('ffollow')) q('ffollow').onclick = () => go('facct', { m: d.id });
+    if (q('ffollow')) q('ffollow').onclick = () => go('fconfirm', { m: d.id, account: 'demo' });
     if (q('frules')) q('frules').onclick = () => go('hub', { m: d.id });
     if (q('fpause')) q('fpause').onclick = async () => { if (await call('/api/copy/pause', { master: d.id, paused: !d.paused })) refresh(); };
     if (q('funf')) q('funf').onclick = () => ask('Cancel your request?', async () => { if (await call('/api/copy/unfollow', { master: d.id })) refresh(); });
@@ -335,12 +335,12 @@ const CopyTab = (() => {
   } };
   S.fconfirm = { load: loadProfM, draw(p, d) {
     if (!d) return gone;
-    return { sect: 'Follow', title: 'Confirm follow', sub: 'Check and go.', step: '2/2',
-      body: `<div class="cs-sumr"><span>Master</span><b>${esc(d.name)}</b></div><div class="cs-sumr"><span>Rules</span><b>All off (you set them)</b></div><div class="cs-sumr"><span>Account</span><b>${p.account === 'live' ? 'Live' : 'Demo'}</b></div><div class="cs-sumr"><span>Mode</span><b>${canAuto() && defMode() === 'auto' ? 'Auto-copy' : 'Manual copy'}</b></div>`
+    return { sect: 'Follow', title: 'Confirm follow', sub: 'Practise on demo first. It costs nothing. Every rule starts off; you set them yourself later.',
+      body: lab('Account') + seg('account', [['demo', 'Demo'], ['live', 'Live', !liveState().ok]], p.account === 'live' && liveState().ok ? 'live' : 'demo') + (liveState().locked ? `<p class="cs-hint">Live unlocks after ${liveState().dm.need} demo copies (${Math.min(liveState().dm.done, liveState().dm.need)} done).</p>` : '') + `<div class="cs-sumr"><span>Master</span><b>${esc(d.name)}</b></div><div class="cs-sumr"><span>Rules</span><b>All off (you set them)</b></div><div class="cs-sumr"><span>Mode</span><b>${canAuto() && defMode() === 'auto' ? 'Auto-copy' : 'Manual copy'}</b></div>`
         + (canAuto() ? '' : '<p class="cs-hint">Link cTrader with the trading permission to use auto-copy. Until then each trade is offered to you to copy by hand.</p><div class="row"><button type="button" class="btn sm" data-ctlink>Link cTrader</button></div>')
         + (d.activation ? (payOn() ? `<p class="cs-hint">Access costs ${stars(sl().followerStars)}, paid once with Telegram Stars inside Telegram. You are activated by yourself as soon as the payment goes through. You copy them until you unfollow.</p>` : `<p class="cs-hint">Access costs ${stars(sl().followerStars)}, paid once to the master. Ask below, pay the master, and they activate you. You copy them until you unfollow.</p>`) : d.approval ? '<p class="cs-hint">This master approves each follower. You will get a message when they answer.</p>' : ''),
-      foot: btn(`${ico('check')}${d.activation ? 'Ask for access' : d.approval ? 'Ask to follow' : 'Start following'}`, { id: 'fgo' }) + lnk('Change something', 'fchange'),
-      wire(root) { root.querySelector('#fchange').onclick = back; root.querySelector('#fgo').onclick = (e) => { e.target.disabled = true; startFollow(p.m, p.account); }; } };
+      foot: btn(`${ico('check')}${d.activation ? 'Ask for access' : d.approval ? 'Ask to follow' : 'Start following'}`, { id: 'fgo' }),
+      wire(root) { root.querySelector('#fgo').onclick = (e) => { e.target.disabled = true; startFollow(p.m, collect(root).account || 'demo'); }; } };
   } };
   const canAuto = () => !!(me && me.ctLinked && me.ctScope === 'trading');
   async function applyFollow(m, account) {
@@ -755,14 +755,31 @@ const CopyTab = (() => {
 
   // ---------------------------------------------------------------- Settings: account, trading preferences, notifications, privacy and safety, help
   S.settings = { draw() {
-    const g = G(), f = fl(), allPaused = f.length > 0 && f.every((x) => x.paused);
-    return { sect: 'COPY TRADING · SETTINGS', title: 'Settings', sub: 'How copy trading works for you.',
-      body: tagsOf((tile) => tile('set-acct', {}, 'id', 'Account', me.ctLinked ? (me.ctScope === 'trading' ? 'cTrader linked, can trade' : 'cTrader linked, read-only') : 'Link cTrader, roles, balance')
-        + tile('set-trade', {}, 'scope', 'Trading', g.symbolsOnly ? `Symbol filter on, ${(g.symbols || []).length} switched on` : 'Symbols, protection, defaults')
-        + tile('alerts', {}, 'bell', 'Alerts', 'Telegram messages')
-        + tile('set-safe', {}, 'shield', 'Safety', allPaused ? 'All copying is paused' : 'Pause all, confirmations')
-        + tile('set-help', {}, 'flag', 'Help', 'Guide, glossary, report a problem')
-        + (me.admin ? tile('admin', {}, 'shield', 'Admin', 'Copy engine status') + tile('admin-slots', {}, 'shield', 'Agents & slots', 'Approve agents, add slots') : '')) };
+    const g = G(), f = fl(), mm = me.master, allPaused = f.length > 0 && f.every((x) => x.paused), card = (inner) => `<div class="cs-card">${inner}</div>`;
+    return { sect: 'COPY TRADING · SETTINGS', title: 'Settings', sub: 'Everything in one place.',
+      body: lab('Account')
+        + card(row('cTrader', me.ctLinked ? (me.ctScope === 'trading' ? 'Linked, can trade' : 'Linked, read-only') : 'Link it to copy trades', '', { go: 'accounts', chev: true })
+          + row('Roles', `Follower ${me.follower ? 'on' : 'off'}, master ${mm ? 'on' : 'off'}`, '', { go: 'roles', chev: true })
+          + row('Hide balance', 'Shows dots instead of the figure', sw('hb', balHidden())))
+        + lab('Copying')
+        + card(row('New follows start as', defMode() === 'auto' ? 'Auto-copy' : 'Manual copy', '', { go: 'set-defaults', chev: true })
+          + row('Symbol filter', g.symbolsOnly ? `${(g.symbols || []).length} switched on` : 'All symbols are copied', '', { go: 'symbols', chev: true })
+          + row('Per-symbol preferences', prefCount(g) ? `${prefCount(g)} symbol${prefCount(g) === 1 ? '' : 's'} with own settings` : 'Lot, direction and exits', '', { go: 'sym-prefs', chev: true })
+          + row('Account protection', guardSum(g), '', { go: 'p-list', p: {}, chev: true }))
+        + lab('Safety and alerts')
+        + card(row('Pause all copying', f.length ? 'Open copies stay open' : 'You are not following anyone yet', sw('pa', allPaused))
+          + row('Confirm before auto-copy and live', 'Ask first on the risky switches', sw('cf', ls.get('cpyNoConfirm') !== '1'))
+          + row('Alerts', 'Telegram messages', '', { go: 'alerts', chev: true }))
+        + lab('Help')
+        + card(row('Help and support', 'How it works, glossary, report a problem', '', { go: 'set-help', chev: true }) + row('Community', 'Telegram and social links', '', { go: 'community', chev: true }))
+        + (me.admin ? lab('Admin') + card(row('Copy engine', 'Status', '', { go: 'admin', chev: true }) + row('Agents and slots', 'Approve agents, add slots', '', { go: 'admin-slots', chev: true })) : ''),
+      wire(root) {
+        const on = (k, fn) => { const el = root.querySelector(`[data-f="${k}"]`); if (el) el.addEventListener('click', fn); };
+        on('hb', () => { ls.set('bj_stn_hidebal', balHidden() ? '0' : '1'); render(); });
+        on('pa', async () => { if (!f.length) return render(); if (await call('/api/copy/pause', { paused: !allPaused })) await loadMe(); render(); });
+        on('cf', () => { if (ls.get('cpyNoConfirm') !== '1') { ask('Turning this off means auto-copy and live accounts switch on without a warning. Turn it off?', () => { ls.set('cpyNoConfirm', '1'); render(); }); render(); } else { ls.del('cpyNoConfirm'); render(); } });
+        const com = root.querySelector('[data-go="community"]'); if (com) com.onclick = () => setTab('barracks');
+      } };
   } };
   S['set-acct'] = { draw() {
     const mm = me.master;

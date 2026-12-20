@@ -50,20 +50,21 @@ document.getElementById('tabs').addEventListener('click', e => {
   if (b.dataset.tab === 'alerts') alTab = null;   // tapping Alerts always opens the two cards first
   setTab(b.dataset.tab);
 });
-// PAGE NAV: a page (the Cockpit is the first) puts ITS OWN menu on the bottom bar, in the place of the main menu, while it is open.
-// PageNav.set(items [key, label, svg paths], activeKey, pick(key), exit {label, go}) draws it; PageNav.clear() brings the main menu back (setTab and every unmount do this).
+// PAGE NAV: a page (Xtrader, Copy trading) puts ITS OWN sections in a strip at the top of the page. The bottom bar never changes.
+// PageNav.set(items [key, label, svg paths], activeKey, pick(key)) draws the strip; PageNav.clear() removes it (setTab and every unmount do this).
 const PageNav = (() => {
-  const nav = document.getElementById('tabs'), main = nav.innerHTML; let h = null;
-  const ARROW = '<path d="M15 5l-7 7 7 7"/>';
+  const host = document.getElementById('view'); let h = null, bar = null;
+  const draw = (items, active) => { bar.innerHTML = items.map(([k, label, ic]) => `<button type="button" data-pg="${k}" class="${k === active ? 'on' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg>${label}</button>`).join(''); };
   return {
-    set(items, active, pick, exit) {
-      h = { pick, exit }; nav.dataset.page = '1';
-      nav.innerHTML = (exit ? `<button data-pg="__exit" aria-label="Back to the main menu"><svg viewBox="0 0 24 24" aria-hidden="true">${ARROW}</svg>${exit.label}</button>` : '')
-        + items.map(([k, label, ic]) => `<button data-pg="${k}" class="${k === active ? 'on' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg>${label}</button>`).join('');
+    set(items, active, pick) {
+      h = { pick };
+      if (!bar) { bar = document.createElement('nav'); bar.id = 'subnav'; bar.setAttribute('aria-label', 'Sections'); bar.addEventListener('click', (e) => { const b = e.target.closest('button[data-pg]'); if (b && h) h.pick(b.dataset.pg); }); }
+      if (!bar.isConnected) host.parentNode.insertBefore(bar, host);
+      draw(items, active);
     },
-    active(k) { nav.querySelectorAll('[data-pg]').forEach(b => b.classList.toggle('on', b.dataset.pg === k)); },
-    click(k) { if (h) (k === '__exit' ? h.exit.go() : h.pick(k)); },
-    clear() { if (!h) return; h = null; delete nav.dataset.page; nav.innerHTML = main; nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.tab === (tab === 'guide' ? 'barracks' : tab))); },
+    active(k) { if (bar) bar.querySelectorAll('[data-pg]').forEach(b => b.classList.toggle('on', b.dataset.pg === k)); },
+    click(k) { if (h) h.pick(k); },
+    clear() { if (!h) return; h = null; if (bar) bar.remove(); },
   };
 })();
 // BACK, the same everywhere: Telegram's Back button and the browser / phone Back both take ONE step back, and the last step is Home.
@@ -89,6 +90,7 @@ window.addEventListener('popstate', () => {
   if (!atHome) ensureHist();                                        // at Home in a plain browser the next Back leaves the page
 });
 function setTab(t) {
+  if (t === 'home') t = 'copy';      // there is no Home page: the app opens on Copy trading
   ensureHist(); document.body.classList.remove('nav-off'); if (t !== 'copy') CopyTab.unmount();
   PageNav.clear(); tab = t; current = null; liveCtx = null; clearInterval(timer); symReturn = null; Station.unmount();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === (t === 'guide' ? 'barracks' : t)));
@@ -845,7 +847,7 @@ function renderHome() {
   view.innerHTML = `<div class="cs-wrap"><div class="cs"><h2 class="cs-t1">Home</h2><p class="cs-t2">Where to?</p><div class="cs-tgs">${HOME_TAGS.map(tag).join('')}</div></div></div>`;
   view.querySelectorAll('.cs-tg').forEach(b => b.onclick = () => { if (b.dataset.k === 'rank') rkSub = null; setTab(b.dataset.k); });
 }
-document.getElementById('tname').addEventListener('click', () => { if (tab !== 'home') setTab('home'); });
+document.getElementById('tname').addEventListener('click', () => { if (tab !== 'copy') setTab('copy'); });
 // Xtrader (web/station.js), Copy trading (web/copy.js), Community and Rank are the four primary menus on the bottom bar.
 // While Xtrader is open, its own four tabs take the place of the bottom bar (Back leads Home, where the three tags are).
 function renderStation() {
@@ -855,7 +857,7 @@ function renderStation() {
 }
 function renderCopyOps() {
   view.innerHTML = '<div id="chost"></div>';
-  CopyTab.mount(document.getElementById('chost'), { onExit: () => setTab('home') });   // Back from the first Copy screen returns to Home
+  CopyTab.mount(document.getElementById('chost'), { onExit: () => { if (tg) tg.close(); } });   // Back from the first Copy screen returns to Home
 }
 // Community opens on two dog tags (Telegram Channel and Telegram Group, both open Telegram), then the social icons.
 async function renderBarracks() {
