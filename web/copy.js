@@ -91,7 +91,7 @@ const CopyTab = (() => {
 
   // Primary nav = the bottom bar, the same PageNav Xtrader uses: Discover, Portfolio, Profile, Settings. Each section's own page is its submenu (cards for its pages).
   const NAV = [['discover', 'scope', 'Discover'], ['portfolio', 'pulse', 'Portfolio'], ['me', 'id', 'Profile'], ['settings', 'bolt', 'Settings']];
-  const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm', 'p-symbols'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub', 'slots', 'agents', 'a-apply', 'a-desk', 'buy', 'pay', 'orders'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols', 'admin', 'admin-slots'] };
+  const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm', 'p-symbols'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub', 'slots', 'agents', 'a-apply', 'a-desk', 'buy', 'pay', 'orders', 'payouts'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols', 'admin', 'admin-slots'] };
   const SEC_PRE = { portfolio: ['e-', 's-', 'x-'], me: ['m-'], settings: ['set-', 'help-', 'alert-', 'sym-', 'p-'] };
   const hit = (n, list) => list.some((x) => (x.endsWith('-') ? n.startsWith(x) : n === x));
   const secOf = (n) => { const k = Object.keys(SEC_OF); return k.find((x) => SEC_OF[x].includes(n)) || k.find((x) => hit(n, SEC_PRE[x] || [])) || 'discover'; };
@@ -1268,6 +1268,7 @@ const CopyTab = (() => {
           + `<p class="cs-hint">Authorized Agents sell slots to masters at about ${stars(x.masterStars)} each. A slot is used up for good when you activate a follower. If they unfollow, it does not come back.</p>` : '<p class="cs-hint">Switch on the master role (Profile, Master profile) to buy slots and activate followers.</p>')
         + tagsOf((tile) => tile('agents', {}, 'users', 'Authorized Agents', 'Buy slots from an official agent') + (ag ? tile('a-desk', {}, 'bolt', 'Agent desk', `${ag.balance} to sell`) : tile('a-apply', {}, 'id', 'Become an agent', 'Contact support'))
           + (payOn() ? tile('orders', {}, 'bell', 'My payments', 'Open and past payments') : '')
+          + (payOn() && (ag || me.master) ? tile('payouts', {}, 'bolt', 'My earnings', 'Paid to you in TON, by itself') : '')
           + (x.admin ? tile('admin-slots', {}, 'shield', 'Agents & slots', 'Owner only') : '')) };
   } };
   const agentBtns = (a) => {
@@ -1388,6 +1389,43 @@ const CopyTab = (() => {
         }
       } };
   } };
+  // ---- earnings and the TON wallet (payouts.js). 100% of what is collected for an agent or a master is paid to them in TON, automatically.
+  const tonf = (n) => `${(Number(n || 0) / 1e9).toLocaleString('en-US', { maximumFractionDigits: 4 })} TON`;
+  const shortA = (a) => (a ? `${a.slice(0, 5)}…${a.slice(-5)}` : '');
+  S.payouts = { load: () => api('/api/payout/me').catch(() => null), draw(p, x) {
+    if (!x) return { sect: 'COPY TRADING · SLOTS', title: 'My earnings', body: '<p class="cs-empty">Not available right now. Try again.</p>' };
+    const w = x.wallet, nx = x.next;
+    return { sect: 'COPY TRADING · SLOTS', title: 'My earnings', sub: `You keep 100% of what is collected for you. It is paid to you in TON, by itself, ${x.delayDays} days after each sale.`,
+      body: (x.enabled ? '' : note('Automatic payouts are being switched on. Your earnings are recorded and are paid as soon as they are.'))
+        + lab('Earnings')
+        + `<div class="cs-sumr"><span>Ready to be paid</span><b>${stars(x.ready)}${x.readyNano ? ' · ≈ ' + tonf(x.readyNano) : ''}</b></div>`
+        + `<div class="cs-sumr"><span>Waiting (${x.delayDays}-day delay)</span><b>${stars(x.waiting)}</b></div>`
+        + (x.nextAt ? `<div class="cs-sumr"><span>Next one is ready on</span><b>${when(x.nextAt)}</b></div>` : '')
+        + `<div class="cs-sumr"><span>Paid so far</span><b>${stars(x.paidStars)} · ${tonf(x.paidNano)}</b></div>`
+        + `<p class="cs-hint">A payout goes out once at least ${stars(x.minStars)} are ready and your wallet is active. The TON amount is worked out when it is paid, from the live TON price, at $0.013 for each Star.</p>`
+        + lab('Your TON wallet')
+        + (w ? `<div class="cs-sumr"><span>Paid to</span><b style="word-break:break-all">${esc(w.friendly)}</b></div>` : '<p class="cs-hint">No wallet yet. Payouts wait until you add one.</p>')
+        + (nx ? `<p class="cs-hint">New address ${esc(shortA(nx.friendly))} becomes active on ${esc(new Date(nx.activeAt).toLocaleString())}, after a 24-hour safety wait. ${w ? 'Until then payouts still go to the old one.' : 'Until then payouts wait.'}</p>` : '')
+        + `<div class="cs-add"><input class="cs-in" id="pwal" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your TON wallet address"><button class="cs-btn sm" id="pwsave">${w || nx ? 'Change' : 'Save'}</button></div>`
+        + '<p class="cs-hint">Use your own wallet app (Tonkeeper, Tonhub, MyTonWallet), not an exchange. Check the address twice: a payout sent to a wrong address cannot be taken back.</p>'
+        + (w || nx ? btn('Remove wallet', { cls: 'ghost', id: 'pwclear' }) : '')
+        + (x.recent.length ? lab('Recent payouts') + x.recent.map((r) => row(`${stars(r.stars)} · ${tonf(r.nano)}`, `${r.status === 'sent' ? 'Sent' : 'Sending'} · ${when(r.at)}`)).join('') : ''),
+      wire(root) {
+        root.querySelector('#pwsave').onclick = async () => { const a = root.querySelector('#pwal').value.trim(); if (!a) return flash('Paste your wallet address first.'); if (await call('/api/payout/wallet', { address: a })) { msg = 'Saved. It becomes active after a 24-hour safety wait.'; await refresh(); } };
+        const c = root.querySelector('#pwclear');
+        if (c) c.onclick = () => ask('Remove your payout wallet? Payouts wait until you add one again.', async () => { if (await call('/api/payout/wallet', { clear: true })) { msg = 'Wallet removed.'; await refresh(); } });
+      } };
+  } };
+  const payoutAdmin = (x) => (!x ? '' : lab('Payouts to agents and masters (TON)')
+    + (x.enabled ? '' : note(esc((x.lastRun && x.lastRun.note) || 'Sending is off.')))
+    + `<div class="cs-sumr"><span>Payout wallet (fund this)</span><b style="word-break:break-all">${esc(x.address || 'not set up')}</b></div>`
+    + `<div class="cs-sumr"><span>Wallet balance</span><b>${x.balanceNano === '' ? '-' : tonf(x.balanceNano)}</b></div>`
+    + `<div class="cs-sumr"><span>Ready to pay now</span><b>${stars(x.ready)}${x.readyNano ? ' · ' + tonf(x.readyNano) : ''}</b></div>`
+    + `<div class="cs-sumr"><span>Still maturing (${x.delayDays} days)</span><b>${stars(x.waiting)}${x.waitingNano ? ' · ' + tonf(x.waitingNano) : ''}</b></div>`
+    + `<div class="cs-sumr"><span>Sent in the last 24 hours</span><b>${cnt(x.sent24h)} / ${cnt(x.dailyMaxStars)} ⭐</b></div>`
+    + (x.sellersWithoutWallet ? `<div class="cs-sumr"><span>Sellers with no wallet yet</span><b>${x.sellersWithoutWallet}</b></div>` : '')
+    + `<p class="cs-hint">Last check: ${x.lastRun && x.lastRun.at ? esc(new Date(x.lastRun.at).toLocaleString()) : 'not yet'}${x.lastRun && x.lastRun.note ? ' · ' + esc(x.lastRun.note) : ''}. Sellers are paid by themselves every hour, 100% of what was collected for them. Your only job: now and then withdraw Stars to TON on Fragment and send the TON to the wallet above. You get a message here when it runs low.</p>`
+    + x.recent.map((b) => row(`${b.sellers} seller${b.sellers === 1 ? '' : 's'} · ${stars(b.stars)} · ${tonf(b.nano)}`, `${b.status === 'sent' ? 'Sent' : 'Sending'} · ${when(b.at)}`)).join(''));
   S['admin-slots'] = { load: () => api('/api/slots/admin').catch(() => null), draw(p, a) {
     if (!a) return { sect: 'COPY TRADING · ADMIN', title: 'Agents & slots', body: '<p class="cs-empty">Not available.</p>' };
     const agents = a.agents.map((x) => `<div class="cs-r cs-go" data-aid="${x.id}"><span class="cs-tx"><b>${esc(x.name || 'Agent')}${x.username ? ' @' + esc(x.username) : ''}${x.active ? '' : ' (removed)'}</b><span>id ${x.id} · ${x.balance} left · added ${x.bought} (${x.packs} pack${x.packs === 1 ? '' : 's'}) · sold ${x.sold}</span></span></div>`).join('');
@@ -1399,6 +1437,7 @@ const CopyTab = (() => {
         + lab('Agents (tap one to fill the id)') + (agents || '<p class="cs-hint">No agents yet.</p>')
         + lab('Agent') + `<input class="cs-in" id="aid" type="number" inputmode="numeric" placeholder="Agent Telegram id" value="${esc(lastAid)}">`
         + '<div class="cs-two"><button class="cs-btn" id="aok">Approve agent</button><button class="cs-btn ghost" id="arm">Remove agent</button></div>'
+        + payoutAdmin(a.payouts)
         + (a.payments && a.payments.enabled ? '<p class="cs-hint">Slots are added automatically when an agent pays for a pack (2,000 slots or more at a time). Nothing is added or corrected by hand.</p>'
           : lab('Add slots after a pack payment') + `<div class="cs-add"><input class="cs-in" id="apacks" type="number" inputmode="numeric" min="1" step="1" value="1"><button class="cs-btn sm" id="apack">Add packs</button></div><p class="cs-hint">1 pack = ${stars(a.packStars || 50000)} = ${cnt(a.packSlots || 2000)} slots.</p>`
             + '<div class="cs-add"><input class="cs-in" id="aslots" type="number" inputmode="numeric" min="1" step="1" placeholder="Exact slots"><button class="cs-btn ghost sm" id="aexact">Add slots</button></div>'
