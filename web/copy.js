@@ -91,7 +91,7 @@ const CopyTab = (() => {
 
   // Primary nav = the bottom bar, the same PageNav Xtrader uses: Discover, Portfolio, Profile, Settings. Each section's own page is its submenu (cards for its pages).
   const NAV = [['discover', 'scope', 'Discover'], ['portfolio', 'pulse', 'Portfolio'], ['me', 'id', 'Profile'], ['settings', 'bolt', 'Settings']];
-  const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm', 'p-symbols'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub', 'slots', 'agents', 'a-apply', 'a-desk'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols', 'admin', 'admin-slots'] };
+  const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm', 'p-symbols'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub', 'slots', 'agents', 'a-apply', 'a-desk', 'wallet', 'buy', 'pay', 'orders'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols', 'admin', 'admin-slots'] };
   const SEC_PRE = { portfolio: ['e-', 's-', 'x-'], me: ['m-'], settings: ['set-', 'help-', 'alert-', 'sym-', 'p-'] };
   const hit = (n, list) => list.some((x) => (x.endsWith('-') ? n.startsWith(x) : n === x));
   const secOf = (n) => { const k = Object.keys(SEC_OF); return k.find((x) => SEC_OF[x].includes(n)) || k.find((x) => hit(n, SEC_PRE[x] || [])) || 'discover'; };
@@ -319,7 +319,7 @@ const CopyTab = (() => {
     return { sect: 'FOLLOW', title: 'Confirm follow', sub: 'Check and go.', step: '2/2',
       body: `<div class="cs-sumr"><span>Master</span><b>${esc(d.name)}</b></div><div class="cs-sumr"><span>Rules</span><b>All off (you set them)</b></div><div class="cs-sumr"><span>Account</span><b>${p.account === 'live' ? 'Live' : 'Demo'}</b></div><div class="cs-sumr"><span>Mode</span><b>${canAuto() && defMode() === 'auto' ? 'Auto-copy' : 'Manual copy'}</b></div>`
         + (canAuto() ? '' : '<p class="cs-hint">Link cTrader with the trading permission to use auto-copy. Until then each trade is offered to you to copy by hand.</p><div class="row"><button type="button" class="btn sm" data-ctlink>LINK CTRADER</button></div>')
-        + (d.activation ? `<p class="cs-hint">Access costs $${sl().followerFee}, paid once to the master. Ask below, pay the master, and they activate you. You copy them until you unfollow.</p>` : d.approval ? '<p class="cs-hint">This master approves each follower. You will get a message when they answer.</p>' : ''),
+        + (d.activation ? (payOn() ? `<p class="cs-hint">Access costs $${sl().followerFee} in USDT (TON network), paid once straight to the master's wallet. You are activated by yourself as soon as the payment is seen. You copy them until you unfollow.</p>` : `<p class="cs-hint">Access costs $${sl().followerFee}, paid once to the master. Ask below, pay the master, and they activate you. You copy them until you unfollow.</p>`) : d.approval ? '<p class="cs-hint">This master approves each follower. You will get a message when they answer.</p>' : ''),
       foot: btn(`${ico('check')}${d.activation ? 'Ask for access' : d.approval ? 'Ask to follow' : 'Start following'}`, { id: 'fgo' }) + lnk('Change something', 'fchange'),
       wire(root) { root.querySelector('#fchange').onclick = back; root.querySelector('#fgo').onclick = (e) => { e.target.disabled = true; startFollow(p.m, p.account); }; } };
   } };
@@ -330,6 +330,11 @@ const CopyTab = (() => {
   }
   async function startFollow(m, account) {
     if (!me.follower && !(await setRole('follower', true))) return render();
+    if (payOn() && !sl().exempt) {                                     // payments run in the app: the follow starts as an order to pay the master, then activates by itself
+      const o = await call('/api/pay/order', { kind: 'access', master: m }); if (!o) return render();
+      ls.set('cpyKit' + m, JSON.stringify({ account })); await loadMe();
+      stack = [{ name: 'portfolio', params: {} }, { name: 'follows', params: {} }, { name: 'pay', params: { id: o.order.id } }]; return render();
+    }
     const r = await call('/api/copy/follow', { master: m }); if (!r) return render();
     if (r.pending) { ls.set('cpyKit' + m, JSON.stringify({ account })); msg = slotsOn() && !sl().exempt ? `Request sent. Pay the master the $${sl().followerFee} access fee and they will activate you. You will get a message.` : 'Request sent. You will get a message when they answer.'; }
     else { await applyFollow(m, account); msg = 'You are following. Copies start on your demo account unless you chose live.'; }
@@ -1193,7 +1198,7 @@ const CopyTab = (() => {
   S['m-requests'] = { draw() {
     const mm = me.master; if (!mm) return gone;
     return { sect: 'MASTER PROFILE', title: 'Pending followers', sub: slotsOn() ? `Each activation uses 1 slot for good. You have ${slotBal()} left.` : mm.approval ? 'People waiting for your answer.' : 'Only needed when you approve each follower.',
-      body: (slotsOn() ? `<p class="cs-hint">Collect the $${sl().followerFee} access fee from the person first, then tap Activate. They copy you until they unfollow.</p>` + (slotBal() < 1 ? note('You have no slots left. Buy slots from an Authorized Agent to activate followers.') + '<div class="cs-two"><button class="cs-btn" data-go="agents">Find an Authorized Agent</button></div>' : '') : '') + (mm.requests.length ? mm.requests.map((r) => `<div class="cs-mc"><div class="cs-hd">${avatar()}<span class="cs-tx"><b>${ninja(r.rank, 26)}${esc(r.name)}</b></span></div><div class="cs-two"><button class="cs-btn" data-approve="${r.follower}">${slotsOn() ? 'Activate' : 'Approve'}</button><button class="cs-btn ghost" data-decline="${r.follower}">Decline</button></div></div>`).join('') : '<p class="cs-empty">No requests waiting.</p>'),
+      body: (slotsOn() ? (payOn() ? `<p class="cs-hint">Followers pay you $${sl().followerFee} in USDT to your wallet and are activated by themselves. You can also tap Activate to give someone access free (it uses 1 slot).</p>` + (sl().pay.wallet ? '' : note('Add your wallet so followers can pay you.') + '<div class="cs-two"><button class="cs-btn" data-go="wallet">Add wallet</button></div>') : `<p class="cs-hint">Collect the $${sl().followerFee} access fee from the person first, then tap Activate. They copy you until they unfollow.</p>`) + (slotBal() < 1 ? note('You have no slots left. Buy slots from an Authorized Agent to activate followers.') + '<div class="cs-two"><button class="cs-btn" data-go="agents">Find an Authorized Agent</button></div>' : '') : '') + (mm.requests.length ? mm.requests.map((r) => `<div class="cs-mc"><div class="cs-hd">${avatar()}<span class="cs-tx"><b>${ninja(r.rank, 26)}${esc(r.name)}</b></span></div><div class="cs-two"><button class="cs-btn" data-approve="${r.follower}">${slotsOn() ? 'Activate' : 'Approve'}</button><button class="cs-btn ghost" data-decline="${r.follower}">Decline</button></div></div>`).join('') : '<p class="cs-empty">No requests waiting.</p>'),
       wire(root) {
         root.querySelectorAll('[data-approve]').forEach((b) => b.onclick = async () => { if (await call('/api/copy/approve', { follower: Number(b.dataset.approve) })) refresh(); });
         root.querySelectorAll('[data-decline]').forEach((b) => b.onclick = async () => { if (await call('/api/copy/decline', { follower: Number(b.dataset.decline) })) refresh(); });
@@ -1221,6 +1226,11 @@ const CopyTab = (() => {
   // The platform never handles the money between them; it only keeps the ledger.
   const sl = () => (me && me.slots) || {};
   const slotsOn = () => !!sl().enforced;
+  const payOn = () => !!(sl().enforced && sl().pay && sl().pay.enabled);                       // USDT payments inside the app
+  const short = (a) => (a && a.length > 14 ? a.slice(0, 6) + '…' + a.slice(-6) : a || '');
+  const mmss = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+  const copyText = (t, ok) => { if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => flash(ok), () => flash(t)); else flash(t); };
+  const openWeb = (u) => { if (tg && tg.openLink) tg.openLink(u); else window.open(u, '_blank'); };
   const slotBal = () => (sl().master && sl().master.balance) || 0;
   const usd = (n) => { const v = Math.round(Number(n || 0) * 100) / 100; return '$' + (Number.isInteger(v) ? v.toLocaleString('en-US') : v.toFixed(2)); };
   const cnt = (n) => Number(n || 0).toLocaleString('en-US');
@@ -1252,14 +1262,22 @@ const CopyTab = (() => {
       body: (me.master ? lab('My slots') + `<div class="cs-sumr"><span>Slots left</span><b>${mm.balance}</b></div><div class="cs-sumr"><span>Followers activated</span><b>${mm.used}</b></div><div class="cs-sumr"><span>Copying me now</span><b>${mm.active}</b></div>`
           + `<p class="cs-hint">Authorized Agents sell slots to masters at about ${usd(x.masterPrice)} each. A slot is used up for good when you activate a follower. If they unfollow, it does not come back.</p>` : '<p class="cs-hint">Switch on the master role (Profile, Master profile) to buy slots and activate followers.</p>')
         + tagsOf((tile) => tile('agents', {}, 'users', 'Authorized Agents', 'Buy slots from an official agent') + (ag ? tile('a-desk', {}, 'bolt', 'Agent desk', `${ag.balance} to sell`) : tile('a-apply', {}, 'id', 'Become an agent', 'Contact support'))
+          + (payOn() ? tile('wallet', {}, 'link', 'My wallet', sl().pay.wallet ? short(sl().pay.wallet) : 'Add a wallet to get paid') + tile('orders', {}, 'bell', 'My payments', 'Open and past payments') : '')
           + (x.admin ? tile('admin-slots', {}, 'shield', 'Agents & slots', 'Owner only') : '')) };
   } };
+  const agentBtns = (a) => {
+    const b = (payOn() && me.master && a.id !== me.id ? `<button class="cs-btn" data-buy="${a.id}" data-name="${esc(a.name)}">Buy slots</button>` : '') + (a.username ? `<button class="cs-btn ghost" data-dm="${esc(a.username)}">Message</button>` : '');
+    return b ? `<div class="cs-two">${b}</div>` : '';
+  };
   S.agents = { load: () => api('/api/slots/agents').catch(() => null), draw(p, d) {
     const list = d ? d.agents : [];
     return { sect: 'COPY TRADING · SLOTS', title: 'Authorized Agents', sub: 'Buy slots only from agents listed here. Support approves every agent.',
-      body: list.length ? list.map((a) => `<div class="cs-mc"><div class="cs-hd">${avatar()}<span class="cs-tx"><b>${esc(a.name)}</b><span>${a.username ? '@' + esc(a.username) : 'No username shown yet'}</span></span></div>${a.username ? `<div class="cs-two"><button class="cs-btn" data-dm="${esc(a.username)}">Message</button></div>` : ''}</div>`).join('') : '<p class="cs-empty">No Authorized Agents yet.</p>',
+      body: list.length ? list.map((a) => `<div class="cs-mc"><div class="cs-hd">${avatar()}<span class="cs-tx"><b>${esc(a.name)}</b><span>${a.username ? '@' + esc(a.username) : 'No username shown yet'}</span></span></div>${agentBtns(a)}</div>`).join('') : '<p class="cs-empty">No Authorized Agents yet.</p>',
       foot: btn('Contact support', { id: 'asup', cls: 'ghost' }),
-      wire(root) { root.querySelectorAll('[data-dm]').forEach((b) => b.onclick = () => openUser(b.dataset.dm)); root.querySelector('#asup').onclick = supportGo; } };
+      wire(root) {
+        root.querySelectorAll('[data-dm]').forEach((b) => b.onclick = () => openUser(b.dataset.dm));
+        root.querySelectorAll('[data-buy]').forEach((b) => b.onclick = () => go('buy', { agent: Number(b.dataset.buy), name: b.dataset.name }));
+        root.querySelector('#asup').onclick = supportGo; } };
   } };
   S['a-apply'] = { draw() {
     const x = sl();
@@ -1276,11 +1294,22 @@ const CopyTab = (() => {
     if (!ag) return { sect: 'COPY TRADING · SLOTS', title: 'Agent desk', body: '<p class="cs-empty">This desk is for Authorized Agents.</p>' };
     return { sect: 'COPY TRADING · AGENT DESK', title: 'Agent desk', sub: `${ag.balance} slot${ag.balance === 1 ? '' : 's'} to sell`,
       body: `<div class="cs-sumr"><span>Slots to sell</span><b>${ag.balance}</b></div><div class="cs-sumr"><span>Sold to masters</span><b>${ag.sold}</b></div><div class="cs-sumr"><span>Added by the platform</span><b>${ag.bought}</b></div>`
-        + lab('Sell slots to a master') + `<p class="cs-hint">Agree the price with the master first (about ${usd(x.masterPrice)} a slot). Collect their payment outside the app, then send the slots here.</p>`
+        + (payOn() ? lab('Buy a pack') + `<p class="cs-hint">One pack is ${usd(x.packUsd)} = ${cnt(x.packSlots)} slots, paid in USDT (TON network) straight to the platform wallet. Your slots arrive by themselves when the payment is seen on the chain.</p>`
+            + '<div class="cs-add"><input class="cs-in" id="apk" type="number" inputmode="numeric" min="1" max="10" step="1" value="1"><button class="cs-btn sm" id="apkbuy">Buy packs</button></div>'
+            + lab('Selling to masters') + `<p class="cs-hint">Masters buy your slots from the Authorized Agents list and pay straight to your wallet, ${usd(x.masterPrice)} a slot. ${x.pay && x.pay.wallet ? 'Your wallet: ' + esc(short(x.pay.wallet)) : 'You need a wallet before masters can pay you.'}</p>`
+            + `<div class="cs-two"><button class="cs-btn ghost" data-go="wallet">${x.pay && x.pay.wallet ? 'Change wallet' : 'Add wallet'}</button></div>`
+          : lab('Sell slots to a master') + `<p class="cs-hint">Agree the price with the master first (about ${usd(x.masterPrice)} a slot). Collect their payment outside the app, then send the slots here.</p>`
         + '<div class="cs-add"><input class="cs-in" id="aq" maxlength="40" placeholder="Master name"><button class="cs-btn ghost sm" id="afind">Find</button></div><div id="apick"></div>'
-        + '<div class="cs-add"><input class="cs-in" id="aqty" type="number" inputmode="numeric" min="1" step="1" placeholder="Slots"><button class="cs-btn sm" id="asell">Send slots</button></div>'
+        + '<div class="cs-add"><input class="cs-in" id="aqty" type="number" inputmode="numeric" min="1" step="1" placeholder="Slots"><button class="cs-btn sm" id="asell">Send slots</button></div>')
         + lab('Recent') + (ag.recent.length ? ag.recent.map((e) => evRow(e, me.id)).join('') : '<p class="cs-hint">Nothing yet.</p>'),
       wire(root) {
+        if (payOn()) {
+          root.querySelector('#apkbuy').onclick = () => {
+            const n = Math.floor(Number(root.querySelector('#apk').value)); if (!(n >= 1 && n <= 10)) return flash('Buy between 1 and 10 packs at a time.');
+            ask(`Buy ${n} pack${n === 1 ? '' : 's'} (${cnt(n * x.packSlots)} slots) for ${usd(n * x.packUsd)} USDT?`, async () => { const r = await call('/api/pay/order', { kind: 'pack', qty: n }); if (r) go('pay', { id: r.order.id }); });
+          };
+          return;
+        }
         const box = root.querySelector('#apick');
         const shown = () => { box.innerHTML = pick ? `<p class="cs-hint">Selling to <b>${esc(pick.name)}</b></p>` : ''; };
         shown();
@@ -1302,11 +1331,82 @@ const CopyTab = (() => {
         };
       } };
   } };
+  // ---- wallet, buying slots and paying (USDT on TON, straight from wallet to wallet; the platform only watches the chain)
+  S.wallet = { load: () => api('/api/pay/me').then((x) => { me.slots = { ...sl(), pay: { ...(sl().pay || {}), wallet: x.wallet } }; return x; }).catch(() => null), draw(p, x) {
+    const w = x && x.wallet;
+    return { sect: 'COPY TRADING · SLOTS', title: 'My wallet', sub: 'Where you receive USDT.',
+      body: (w ? row('Your wallet', esc(w)) : note('No wallet yet. Agents and masters need one so they can be paid.'))
+        + `<p class="cs-hint">Masters and followers pay you straight to this address, so the platform never holds your money. Only USDT on the TON network arrives here. Use your own wallet (Tonkeeper, or the Wallet in Telegram) and copy the address carefully: a payment to a wrong address cannot be taken back.</p>`
+        + `<div class="cs-add"><input class="cs-in" id="wad" maxlength="60" placeholder="TON address (starts with UQ or EQ)" value=""><button class="cs-btn sm" id="wsave">${w ? 'Change' : 'Save'}</button></div>`
+        + (w ? '<div class="cs-two"><button class="cs-btn ghost" id="wclear">Remove wallet</button></div>' : ''),
+      wire(root) {
+        root.querySelector('#wsave').onclick = async () => { const a = root.querySelector('#wad').value.trim(); if (!a) return flash('Paste your TON wallet address.'); if (await call('/api/pay/wallet', { address: a })) { msg = 'Wallet saved.'; await refresh(); } };
+        const c = root.querySelector('#wclear'); if (c) c.onclick = () => ask('Remove your wallet? People will not be able to pay you.', async () => { if (await call('/api/pay/wallet', { clear: true })) { msg = 'Wallet removed.'; await refresh(); } });
+      } };
+  } };
+  S.buy = { draw(p) {
+    const x = sl(), per = Number(x.masterPrice || 0);
+    return { sect: 'COPY TRADING · SLOTS', title: 'Buy slots', sub: `From ${esc(p.name || 'the agent')} at ${usd(per)} a slot, paid in USDT (TON network).`,
+      body: (me.master ? '' : note('Switch the master role on first (Profile, Master profile).'))
+        + '<div class="cs-add"><input class="cs-in" id="bqty" type="number" inputmode="numeric" min="1" step="1" value="10"><span class="cs-hint" id="btot"></span></div>'
+        + '<p class="cs-hint">You pay the agent straight to their wallet. The slots are added to your account by themselves when the payment is seen on the chain.</p>',
+      foot: btn('Continue to payment', { id: 'bgo' }),
+      wire(root) {
+        const q = () => Math.floor(Number(root.querySelector('#bqty').value)), t = root.querySelector('#btot');
+        const show = () => { t.textContent = q() >= 1 ? `Total ${usd(q() * per)}` : ''; }; show(); root.querySelector('#bqty').oninput = show;
+        root.querySelector('#bgo').onclick = async (e) => { if (!(q() >= 1)) return flash('Enter how many slots to buy.'); e.target.disabled = true; const r = await call('/api/pay/order', { kind: 'slots', agent: p.agent, qty: q() }); if (r) go('pay', { id: r.order.id }, true); else e.target.disabled = false; };
+      } };
+  } };
+  const kindOf = (o) => (o.kind === 'pack' ? `${o.qty} slot pack` : o.kind === 'slots' ? `${o.qty} slot${o.qty === 1 ? '' : 's'}` : 'Access');
+  const stateOf = (o) => ({ pending: 'Waiting for payment', expired: 'Window ended', paid: 'Paid', unfulfilled: 'Paid, needs attention', cancelled: 'Cancelled', closed: 'Closed' }[o.status] || o.status);
+  S.orders = { load: () => api('/api/pay/me').catch(() => null), draw(p, x) {
+    const l = (x && x.orders) || [];
+    return { sect: 'COPY TRADING · SLOTS', title: 'My payments', sub: 'Payments you make and receive in USDT.',
+      body: l.length ? l.map((o) => row(`${o.you === 'seller' ? 'From ' + esc(o.buyerName) : kindOf(o) + ' · ' + esc(o.toName)} · ${o.amount} USDT`, `${stateOf(o)} · ${when(o.created)}`, '', { go: 'pay', p: { id: o.id } })).join('') : '<p class="cs-empty">No payments yet.</p>' };
+  } };
+  S.pay = { load: (p) => api('/api/pay/order?id=' + encodeURIComponent(p.id)).catch(() => null), draw(p, d) {
+    const o = d && d.order;
+    if (!o) return { sect: 'COPY TRADING · PAYMENT', title: 'Payment', body: '<p class="cs-empty">Payment not found.</p>' };
+    const what = o.kind === 'pack' ? `${o.qty} slot pack` : o.kind === 'slots' ? `${o.qty} slot${o.qty === 1 ? '' : 's'} from ${esc(o.toName)}` : `Access to copy ${esc(o.toName)}`;
+    const open = o.status === 'pending' || o.status === 'expired', you = o.buyer === me.id;
+    let body = row(what, stateOf(o));
+    if (!you) body += row('Paid by', esc(o.buyerName));
+    if (open && you) {
+      body += `<div class="cs-sumr"><span>Send exactly</span><b>${esc(o.amount)} USDT</b></div><div class="cs-sumr"><span>To (${esc(o.toName)})</span><b>${esc(short(o.to))}</b></div><div class="cs-sumr"><span>Network</span><b>TON</b></div>`
+        + (o.status === 'pending' ? `<div class="cs-sumr"><span>Time left</span><b id="pleft">${mmss(o.left)}</b></div>` : '')
+        + note('Send USDT on the TON network, and the exact amount with every digit: the last digits are how your payment is recognised. Do not send the TON coin or USDT on another network.')
+        + (o.status === 'expired' ? `<p class="cs-hint">The payment window ended. If you already paid, it is still accepted for ${o.lateHours} hours.</p>` : '')
+        + `<p class="cs-hint">It is recognised automatically, usually within a minute of confirming in your wallet. The real USDT token address is ${esc(o.usdt)}.</p>`
+        + '<div class="cs-two"><button class="cs-btn ghost" id="pcaddr">Copy address</button><button class="cs-btn ghost" id="pcamt">Copy amount</button></div>'
+        + (o.status === 'pending' ? '<div class="cs-two"><button class="cs-btn ghost" id="pcancel">Cancel this payment</button></div>' : '');
+    } else if (o.status === 'paid') body += note(o.kind === 'access' ? (you ? 'Paid. You can now copy this master.' : 'Paid and activated.') : 'Paid. The slots are in the account.', 'ok');
+    else if (o.status === 'unfulfilled') body += note(`The payment arrived but could not be completed: ${esc(o.note)} The person paid should ask for a refund from the one who was paid, or contact support.`);
+    else body += '<p class="cs-hint">This payment is closed.</p>';
+    return { sect: 'COPY TRADING · PAYMENT', title: 'Payment', sub: `${esc(o.amount)} USDT`, body,
+      foot: open && you ? btn('Open in wallet', { id: 'popen' }) : o.status === 'paid' && o.kind === 'access' && you ? btn('Go to Following', { id: 'pdone' }) : '',
+      wire(root) {
+        const on = (id, fn) => { const el = root.querySelector('#' + id); if (el) el.onclick = fn; };
+        on('popen', () => openWeb(o.web)); on('pcaddr', () => copyText(o.to, 'Address copied.')); on('pcamt', () => copyText(o.amount, 'Amount copied.'));
+        on('pcancel', () => ask('Cancel this payment?', async () => { if (await call('/api/pay/cancel', { id: o.id })) { msg = 'Cancelled.'; await refresh(); } }));
+        on('pdone', () => { stack = [{ name: 'portfolio', params: {} }, { name: 'follows', params: {} }]; render(); });
+        if (open) {                                                                   // count down, and look at the order every 5 seconds until it is paid
+          let left = o.left, n = 0; const el = root.querySelector('#pleft');
+          stopPoll(); pollT = setInterval(async () => {
+            if (el && left > 0) { left -= 1; el.textContent = mmss(left); }
+            if (++n % 5) return;
+            try { const r = await api('/api/pay/order?id=' + encodeURIComponent(o.id)); if (r.order.status !== o.status) { stopPoll(); await loadMe(); render(); } } catch { /* try again */ }
+          }, 1000);
+        }
+      } };
+  } };
   S['admin-slots'] = { load: () => api('/api/slots/admin').catch(() => null), draw(p, a) {
     if (!a) return { sect: 'COPY TRADING · ADMIN', title: 'Agents & slots', body: '<p class="cs-empty">Not available.</p>' };
     const agents = a.agents.map((x) => `<div class="cs-r cs-go" data-aid="${x.id}"><span class="cs-tx"><b>${esc(x.name || 'Agent')}${x.username ? ' @' + esc(x.username) : ''}${x.active ? '' : ' (removed)'}</b><span>id ${x.id} · ${x.balance} left · added ${x.bought} (${x.packs} pack${x.packs === 1 ? '' : 's'}) · sold ${x.sold}</span></span></div>`).join('');
     return { sect: 'COPY TRADING · ADMIN', title: 'Agents & slots', sub: a.enforced ? 'Slots are on: followers need a master to activate them.' : 'Slots are switched off (SLOTS_ENFORCED=0).',
       body: row('Slots with agents', String(a.inAgents)) + row('Slots with masters', String(a.inMasters)) + row('Slots used so far', String(a.used)) + row('Followers with access now', String(a.activeAccess))
+        + (a.payments ? lab('Payments (USDT on TON)') + row('Platform wallet', esc(short(a.payments.platform))) + row('Waiting / paid', `${a.payments.pending + a.payments.expired} / ${a.payments.paid}`)
+            + (a.payments.lastError ? note('The last chain check failed: ' + esc(a.payments.lastError)) : '')
+            + (a.payments.attention.length ? lab('Paid, needs attention') + a.payments.attention.map((o) => `<div class="cs-r"><span class="cs-tx"><b>${esc(o.buyerName)} to ${esc(o.sellerName)}, ${esc(o.amount)} USDT</b><span>${esc(o.note)}</span></span><span class="cs-two"><button class="cs-btn sm" data-retry="${o.id}">Retry</button><button class="cs-btn ghost sm" data-dismiss="${o.id}">Close</button></span></div>`).join('') : '') : '')
         + lab('Agents (tap one to fill the id)') + (agents || '<p class="cs-hint">No agents yet.</p>')
         + lab('Agent') + `<input class="cs-in" id="aid" type="number" inputmode="numeric" placeholder="Agent Telegram id" value="${esc(lastAid)}">`
         + '<div class="cs-two"><button class="cs-btn" id="aok">Approve agent</button><button class="cs-btn ghost" id="arm">Remove agent</button></div>'
@@ -1318,6 +1418,9 @@ const CopyTab = (() => {
         const aid = () => Number(root.querySelector('#aid').value), val = (i) => Number(root.querySelector('#' + i).value);
         const go2 = async (path, body, done) => { if (!Number.isInteger(aid()) || aid() <= 0) return flash('Enter the agent Telegram id first.'); lastAid = String(aid()); if (await call(path, { agent: aid(), ...body })) { msg = done; await refresh(); } };
         root.querySelectorAll('[data-aid]').forEach((r) => r.onclick = () => { root.querySelector('#aid').value = r.dataset.aid; });
+        const fix = async (id, action) => { if (await call('/api/pay/admin/resolve', { id, action })) { msg = action === 'retry' ? 'Completed.' : 'Closed.'; await refresh(); } };
+        root.querySelectorAll('[data-retry]').forEach((b) => b.onclick = () => fix(b.dataset.retry, 'retry'));
+        root.querySelectorAll('[data-dismiss]').forEach((b) => b.onclick = () => ask('Close this payment without completing it? The money was already paid, so the seller should refund the buyer.', () => fix(b.dataset.dismiss, 'dismiss')));
         root.querySelector('#aok').onclick = () => go2('/api/slots/admin/agent', { active: true }, 'Agent approved.');
         root.querySelector('#arm').onclick = () => ask('Remove this agent? Their slots stay, but they cannot sell.', () => go2('/api/slots/admin/agent', { active: false }, 'Agent removed.'));
         root.querySelector('#apack').onclick = () => { const n = val('apacks'); if (!(n >= 1)) return flash('Enter the number of packs.'); ask(`Add ${n} pack${n === 1 ? '' : 's'} (${cnt(n * (a.packSlots || 2000))} slots) to this agent?`, () => go2('/api/slots/admin/pack', { packs: n }, 'Slots added.')); };
