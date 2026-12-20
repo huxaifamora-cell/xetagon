@@ -8,21 +8,25 @@ Use a NEW Telegram bot token so it never clashes with SORK.
 
 Chain: platform, Authorized Agent, master, follower. A slot is a number in a ledger (`server/slots.js`), not a voucher.
 
-- The owner (`ADMIN_IDS`) approves an Authorized Agent after the person contacts support, and credits slots when the agent's pack payment is confirmed (default $1,000 = 2,000 slots). In the app: Copy, Settings, Agents & slots.
-- The agent sells slots to masters (Copy, Profile, Slots, Agent desk). The master pays the agent outside the app.
-- A follower asks to copy a master and pays the master the access fee outside the app. The master taps Activate (Profile, Master profile, Pending followers), which uses 1 slot for good. Access lasts until the follower unfollows; the slot does not come back.
-- The platform only keeps the ledger. The owner's own account (`ADMIN_IDS`) follows without a slot. `SLOTS_ENFORCED=0` switches the rule off. Settings are in `env.example`.
+- The owner (`ADMIN_IDS`) approves an Authorized Agent after the person contacts support. In the app: Copy, Settings, Agents & slots.
+- The agent buys slots from the platform in packs (default 50,000 Stars = 2,000 slots) and sells them to masters (default 125 Stars a slot).
+- A follower pays the access fee (default 250 Stars) and is activated by themselves. That uses 1 of the master's slots for good. Access lasts until the follower unfollows; the slot does not come back.
+- The owner's own account (`ADMIN_IDS`) follows without a slot. `SLOTS_ENFORCED=0` switches the rule off. Settings are in `env.example`.
 - Saved in the Telegram backup with the other copy trading data (set `STATE_CHAT_ID`), so balances survive a restart.
 
-### Payments (USDT on TON, wallet to wallet)
+### Payments (Telegram Stars, inside the bot)
 
-With `PLATFORM_TON_ADDRESS` set, slots are paid for inside the app and nothing is held by the platform:
+Every purchase is paid with Telegram Stars and finished automatically. There is nothing to set up except `BOT_TOKEN`, and nothing for anyone to confirm by hand (`server/payments.js`).
 
-- An Authorized Agent buys a pack from the agent desk and pays USDT to the platform wallet. The slots are added by themselves when the payment is seen.
-- A master buys slots from an agent in the Authorized Agents list and pays USDT to the agent's own wallet. The slots move by themselves.
-- A follower taps Get access and pays the master's own wallet. They are activated by themselves and one of the master's slots is used.
-- Each payment has an exact amount (the price plus a few millionths of a dollar that belong to that order only), which is how it is recognised. Orders hold their slots for 30 minutes; a late payment is still accepted for 24 hours.
-- If the money arrived but the slots or the master's slot are gone, the payment is marked unfulfilled, both people are told, and you can retry or close it in Settings, Agents & slots. The seller refunds the buyer directly.
-- Agents and masters add their own wallet in Profile, Slots, My wallet. Only the real USDT token on TON is accepted.
-- Test on testnet with small amounts first (`TON_NETWORK=testnet`, `TON_USDT_MASTER` set to your test token).
+1. The person taps Buy / Get access in the mini app. The server makes an order and a Stars invoice, and the app opens it inside Telegram.
+2. Telegram asks the bot to approve the payment (`pre_checkout_query`). The bot only says yes for an open order that belongs to that person, with the exact amount, that can still be delivered.
+3. Telegram takes the Stars and sends `successful_payment`. The slots are delivered at once: a pack adds slots to the agent, a slot purchase moves them from the agent to the master, an access payment activates the follower (one of the master's slots is used).
+4. If a paid order cannot be delivered (for example the last slot was sold a second earlier), the Stars are refunded automatically. If Telegram refuses the refund, the order shows in Settings, Agents & slots, where the owner can retry, refund or close it.
 
+Things to know:
+
+- Payments need the bot to receive its updates, so keep `POLL_COMMANDS` on and run only one copy of the bot. Without `BOT_TOKEN` (or with `PAYMENTS=0`) payments are off.
+- Stars are received by your bot, not by agents or masters, and a bot cannot pay Stars out to people. The owner's page shows how many Stars were collected for each agent and master, so you can settle with them yourself if you share the proceeds.
+- Orders hold their slots for 30 minutes (`PAY_ORDER_MINUTES`). An expired order cannot be paid: Telegram is told no before it takes any Stars.
+- Test with a small pack price first (for example `SLOT_PACK_STARS=100`), and check that your largest pack is accepted by Telegram before you go live.
+- Backups from the old USDT version load fine; their unfinished USDT orders are dropped.
