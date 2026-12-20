@@ -1,0 +1,152 @@
+/* Xetagon Copy trading, modern look. Loads after xetagon.css and only restyles the cs-* screens.
+   Royal violet on black, green/red stay as up/down. Soft surfaces, rounded corners, sentence case, Inter with tabular numbers. */
+:root{--bg:#0B0A12;--fg:#EEEAF8;--hint:#9A93B5;--link:#A78BFA;--btn:#8B5CF6;--btnfg:#fff;--card:#15131F;--inner:#1C1930;--edge:rgba(255,255,255,.08);--tan:rgba(255,255,255,.16);--gold:#A78BFA;--chipbg:#241F3B;--chipfg:#EEEAF8;--plate:transparent}
+html{background:var(--bg)}
+header{background:var(--bg);border-bottom:1px solid var(--edge)}
+#tabs{background:rgba(21,19,31,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--edge)}
+#tabs button.on{background:none;color:var(--link)}
+.cs-wrap{background:none;border:0;padding:0}
+.cs{--mono:var(--body);font-variant-numeric:tabular-nums}
+.cs input,.cs textarea,.cs select{border-radius:12px}
+
+/* ---- top bar and titles */
+.cs-top{gap:12px;margin:0 0 18px}
+.cs-back,.cs-ico{width:40px;height:40px;border:0;border-radius:50%;background:var(--card);color:var(--fg)}
+.cs-ico.on{color:var(--link)}
+.cs-sect{font:500 14px var(--head);letter-spacing:0;text-transform:none;color:var(--hint)}
+.cs-step{min-width:0;height:30px;padding:0 12px;border:0;border-radius:999px;background:var(--chipbg);font:600 13px var(--head);color:var(--link)}
+.cs-t1{margin:0 0 6px;font:700 28px/1.15 var(--head);letter-spacing:-.02em;text-transform:none}
+.cs-t2{margin:0 0 20px;font-size:15px;color:var(--hint)}
+.cs-body{animation:csin .2s ease-out}
+@keyframes csin{from{opacity:.4;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.cs-body{animation:none}.cs-sk{animation:none}}
+.cs-lab,.cs-sub{margin:22px 4px 8px;font:600 13px var(--head);letter-spacing:0;text-transform:none;color:var(--hint)}
+.cs-hint{color:var(--hint);font-size:13.5px}
+.cs-msg,.cs-note{margin:10px 0;padding:12px 14px;border:1px solid rgba(251,191,36,.28);border-radius:14px;background:rgba(251,191,36,.08);color:#FCD34D;font-size:14px}
+.cs-note .cs-i{color:#FBBF24}
+.cs-note.ok{border-color:rgba(0,200,83,.3);background:rgba(0,200,83,.08);color:#86EFAC}.cs-note.ok .cs-i{color:var(--up)}
+
+/* ---- buttons */
+.cs-foot{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+.cs-btn{min-height:52px;border:0;border-radius:14px;background:linear-gradient(180deg,#9A6FF9,#7C4DEB);font:600 16px var(--head);letter-spacing:0;text-transform:none;box-shadow:0 6px 18px rgba(139,92,246,.32)}
+.cs-btn.ghost{background:var(--chipbg);box-shadow:none;color:var(--fg)}
+.cs-btn.danger{background:rgba(227,30,22,.16);color:#FCA5A5;box-shadow:none}
+.cs-btn.sm{min-height:44px;font-size:15px}
+.cs-btn:active{transform:scale(.98)}
+.cs-lnk{font:500 14px var(--head);color:var(--link)}
+
+/* ---- home and menu cards (were dog tags) */
+.cs-tgs{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:8px 0 16px}
+.cs-tg,.cs-tg:nth-child(even){transform:none}
+.cs-tg{min-height:120px;padding:0;border:1px solid var(--edge);border-radius:20px;background:var(--card);box-shadow:none;text-align:left;transition:transform .12s}
+.cs-tg:before,.cs-tg-hole{display:none}
+.cs-tg:active{transform:scale(.97);filter:none}
+.cs-tg-in{min-height:120px;align-items:flex-start;justify-content:space-between;gap:6px;padding:16px;border:0;border-radius:0}
+.cs-tg-ic{width:42px;height:42px;margin-bottom:8px;display:flex;align-items:center;justify-content:center;border-radius:14px;background:color-mix(in srgb,var(--ac,#A78BFA) 18%,transparent);color:var(--ac,#A78BFA)}
+.cs-tg-ic .cs-i{width:22px;height:22px}
+.cs-tg b{font:600 16px/1.2 var(--head);letter-spacing:0;text-transform:none}
+.cs-tg small{font:400 12.5px/1.3 var(--head);color:var(--hint)}
+.cs-tg-bdg{top:12px;right:12px;min-width:22px;padding:2px 8px;background:var(--btn);color:#fff;font:600 12px/18px var(--head);box-shadow:none}
+.cs-tgs .cs-tg:last-child:nth-child(odd){grid-column:1/3;justify-self:stretch;width:100%;transform:none}
+.cs-tgs .cs-tg:nth-child(8n+1){--ac:#A78BFA}.cs-tgs .cs-tg:nth-child(8n+2){--ac:#38BDF8}.cs-tgs .cs-tg:nth-child(8n+3){--ac:#34D399}.cs-tgs .cs-tg:nth-child(8n+4){--ac:#F472B6}
+.cs-tgs .cs-tg:nth-child(8n+5){--ac:#FBBF24}.cs-tgs .cs-tg:nth-child(8n+6){--ac:#60A5FA}.cs-tgs .cs-tg:nth-child(8n+7){--ac:#FB7185}.cs-tgs .cs-tg:nth-child(8n+8){--ac:#2DD4BF}
+.pa-tgs .cs-tg.on,.pa-tgs .cs-tg.on .cs-tg-in{border-color:var(--btn)}
+
+/* ---- list tiles and rows */
+.cs-tile{gap:14px;padding:14px 16px;border:1px solid var(--edge);border-left:1px solid var(--edge);border-radius:18px;background:var(--card)}
+.cs-tile:active{background:var(--inner)}
+.cs-ib{width:44px;height:44px;border:0;border-radius:14px;background:rgba(139,92,246,.16)}
+.cs-ib>span{width:auto;height:auto;background:none;color:var(--link)}
+.cs-ib .cs-i{width:22px;height:22px}
+.cs-tx b,.cs-r .cs-tx b{font:600 16px/1.25 var(--head);letter-spacing:0;text-transform:none}
+.cs-tx>span{margin-top:2px;font-size:13.5px}
+.cs-bdg{padding:3px 10px;border:0;border-radius:999px;background:rgba(139,92,246,.2);color:#C4B5FD;font:600 12px var(--head)}
+.cs-r,.cs-sumr{border-top:1px solid var(--edge)}
+.cs-sumr{font:15px var(--head)}
+.cs-g{margin:0 0 12px;padding:4px 16px;border:1px solid var(--edge);border-radius:18px;background:var(--card)}
+.cs-g:first-child{border-top:1px solid var(--edge)}
+.cs-val{font:600 17px var(--head)}.cs-val.gold{color:var(--link)}
+.cs-star{color:#FBBF24}
+.cs-l2{font:500 14px var(--head)}
+
+/* ---- trader cards (were dog tags) */
+.cs-dt,.cs-dt[data-go]{margin:0 0 12px;padding:0;border:1px solid var(--edge);border-radius:20px;background:var(--card);box-shadow:none}
+.cs-search+.cs-dt{margin-top:0}
+.cs-dt:before,.cs-dt-hole{display:none}
+.cs-dt[data-go]:active{transform:scale(.985);filter:none}
+.cs-dt .cs-dt-in{padding:16px;border:0;border-radius:0}
+.cs-dt .cs-dt-rb{display:inline-block;margin:0 0 10px;padding:3px 10px;border-radius:999px;text-align:left;font:600 12px var(--head);letter-spacing:0;text-transform:none}
+.cs-dt .cs-dt-rb.tr{background:rgba(139,92,246,.2);color:#C4B5FD}
+.cs-dt .cs-dt-rb.ro,.pa-dt .cs-dt-rb.ro{background:rgba(255,255,255,.08);color:var(--hint);text-transform:none}
+.cs-dt-nm b{font:600 18px/1.2 var(--head);letter-spacing:0;text-transform:none}
+.cs-dt-nm>span{font-size:13.5px}
+.cs-dt-l{font:500 12px var(--head);letter-spacing:0;text-transform:none;color:var(--hint)}
+.cs-dt-grid{margin:14px 0 4px;gap:16px}
+.cs-dt .cs-big,.cs-big{font:700 28px/1.1 var(--head);letter-spacing:-.01em}
+.cs-big small{font:500 13px var(--head)}
+.cs-pt .cs-dt:nth-child(n){transform:none}
+.cs-dt .cs-btn{margin-top:12px}
+.cs-meter{gap:3px}.cs-meter i{height:6px;border-radius:3px}
+.cs-rk{font:500 13px var(--head)}
+.cs-vf{color:var(--up)}
+
+/* ---- trader page header */
+.cs-mc{padding:16px;border:1px solid var(--edge);border-radius:20px}
+.cs-mc:before{display:none}
+.cs-hero{padding:16px;border:1px solid var(--edge);border-radius:22px;background:linear-gradient(160deg,rgba(139,92,246,.24),rgba(139,92,246,.03) 65%),var(--card)}
+.cs-plate{padding:0;border:0;background:none}
+.cs-plate b{font:700 24px/1.15 var(--head);letter-spacing:-.01em;text-transform:none}
+.cs-plate small{font:500 13px var(--head);letter-spacing:0;color:var(--hint)}
+.cs-av{width:54px;height:54px;clip-path:none;border-radius:50%;background:linear-gradient(135deg,#9A6FF9,#5B21B6)}
+.cs-av>span{width:auto;height:auto;clip-path:none;background:none;color:#fff}
+.cs-sg{gap:10px}
+.cs-sg>div{padding:12px 14px;border:1px solid var(--edge);border-radius:14px;background:var(--card)}
+.cs-sg small{font:500 12px var(--head);letter-spacing:0;text-transform:none}
+.cs-sg b{margin-top:4px;font:600 18px var(--head)}
+.cs-pw small{font:500 11px var(--head)}
+.cs-ring{border:4px solid var(--btn);color:var(--link)}
+.cs-quote{padding:10px 14px;border-left:3px solid var(--btn);border-radius:12px;background:var(--inner)}
+.cs-side{padding:3px 10px;border:0;border-radius:999px;font:600 12px var(--head)}
+.cs-side.b{background:rgba(0,200,83,.16);color:var(--up)}.cs-side.s{background:rgba(227,30,22,.18);color:#FCA5A5}
+.cs-trade b{font:600 18px var(--head);letter-spacing:0}
+
+/* ---- inputs, search, filters */
+.cs-in,.cs-sq{border:1px solid var(--edge);border-radius:14px;background:var(--inner);font-family:var(--body)}
+.cs-sq{height:48px}.cs-sq input{font:15px var(--body)}
+.cs-in:focus,.cs-sq:focus-within{outline:0;border-color:var(--btn)}
+.cs-fb{width:48px;height:48px;border:0;border-radius:14px;background:var(--chipbg)}
+.cs-fb b{background:var(--btn);color:#fff}
+
+/* ---- switches, steppers, options, segments, chips */
+.cs-sw{width:52px;height:32px;border:0;border-radius:16px;background:rgba(255,255,255,.14);transition:background .15s}
+.cs-sw:after{top:3px;left:3px;width:26px;height:26px;background:#fff;transition:left .15s}
+.cs-sw.on{background:var(--btn)}.cs-sw.on:after{left:23px;background:#fff}
+.cs-stp{border:1px solid var(--edge);border-radius:12px;background:var(--inner);overflow:hidden}
+.cs-stp button{color:var(--link)}
+.cs-stp input{font:600 16px var(--head)}
+.cs-stp.big{border:0;background:none;overflow:visible}
+.cs-stp.big button{border:0;border-radius:50%;background:var(--chipbg)}
+.cs-stp.big input{font:700 44px var(--head)}
+.cs-op{padding:16px;border:1px solid var(--edge);border-radius:16px;background:var(--card);transition:border-color .15s,background .15s}
+.cs-op b{font:600 16px/1.25 var(--head);letter-spacing:0;text-transform:none}
+.cs-op.on{border-color:var(--btn);background:rgba(139,92,246,.1);box-shadow:none}
+.cs-op.on .cs-rd{border-color:var(--btn);background:radial-gradient(var(--btn) 45%,transparent 50%)}
+.cs-rd{border-color:var(--hint)}
+.cs-seg{padding:3px;gap:2px;border:0;border-radius:12px;background:var(--inner)}
+.cs-seg>div{padding:10px 4px;border-radius:9px;font:500 14px var(--head)}
+.cs-seg>div.on{background:var(--chipbg);color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.cs-seg.wrap{padding:0;gap:8px;background:none}
+.cs-seg.wrap>div,.cs-chip{padding:9px 16px;border:1px solid var(--edge);border-radius:999px;background:var(--card);color:var(--fg);font:500 14px var(--head)}
+.cs-seg.wrap>div.on,.cs-chip.on{border-color:var(--btn);background:rgba(139,92,246,.18);color:#fff;box-shadow:none}
+.cs-gg{height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
+.cs-gg i{background:linear-gradient(90deg,#7C4DEB,var(--up))}
+.cs-gg u{background:#fff;border-radius:2px}
+.cs-gl{font:500 13px var(--head)}
+.gold{color:var(--link)}
+
+/* ---- loading skeleton and the cTrader link banner */
+.cs-sk{height:20px;margin:0 0 12px;border-radius:14px;background:linear-gradient(90deg,var(--card) 25%,var(--inner) 50%,var(--card) 75%) 0 0/200% 100%;animation:cssk 1.3s linear infinite}
+.cs-sk.w40{width:40%}.cs-sk.h90{height:96px;border-radius:20px}
+@keyframes cssk{to{background-position:-200% 0}}
+.ct-bar{border:1px solid var(--edge);border-radius:16px;background:rgba(28,25,48,.96);color:var(--fg)}
+.ct-bar .btn{border-radius:12px}

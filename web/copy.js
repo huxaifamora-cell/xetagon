@@ -66,7 +66,7 @@ const CopyTab = (() => {
   const lab = (t) => `<p class="cs-lab">${t}</p>`;
   const btn = (label, o = {}) => `<button class="cs-btn${o.cls ? ' ' + o.cls : ''}"${o.id ? ` id="${o.id}"` : ''}${o.dis ? ' disabled' : ''}>${label}</button>`;
   const lnk = (label, id) => `<button class="cs-lnk" id="${id}">${label}</button>`;
-  const meter = (n) => { const c = n <= 3 ? 'var(--down)' : n <= 6 ? 'var(--gold)' : 'var(--up)'; return `<span class="cs-meter">${Array.from({ length: 10 }, (_, i) => `<i style="background:${i < n ? c : '#27331c'}"></i>`).join('')}</span>`; };
+  const meter = (n) => { const c = n <= 3 ? 'var(--down)' : n <= 6 ? 'var(--gold)' : 'var(--up)'; return `<span class="cs-meter">${Array.from({ length: 10 }, (_, i) => `<i style="background:${i < n ? c : 'rgba(255,255,255,.1)'}"></i>`).join('')}</span>`; };
   // The person's belt as the ninja mask (belt() comes from rank.js); nothing is drawn for someone with no belt yet.
   const ninja = (n, w = 22) => (n > 0 && typeof belt === 'function' ? `<span class="cs-nj" title="${esc(typeof BELTS !== 'undefined' ? BELTS[n - 1] : '')}">${belt(n, w)}</span>` : '');
   // Rank tag that is always drawn: the ninja (grey when there is no belt yet) and the belt name.
@@ -106,9 +106,12 @@ const CopyTab = (() => {
     window.scrollTo(0, 0); render();
   }
 
+  const sentence = (t) => { t = String(t).toLowerCase().replace('ctrader', 'cTrader'); return t.charAt(0).toUpperCase() + t.slice(1); };
+  // a light tap on every button, row and choice (Telegram only)
+  const hapticOn = (h) => { if (!h || h.dataset.hp) return; h.dataset.hp = '1'; h.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button,[data-go],.cs-op,.cs-seg>div,.cs-chip') && tg && tg.HapticFeedback) { try { tg.HapticFeedback.selectionChanged(); } catch { /* not supported */ } } }); };
   function frame(o) {
     const right = o.right || (o.step ? `<span class="cs-step">${o.step}</span>` : '');
-    return `<div class="cs"><div class="cs-top"><button class="cs-back" id="cback" aria-label="Back">${ico('back')}</button><span class="cs-sect">${o.sect || 'COPY TRADING'}</span><span class="cs-right">${right}</span></div>
+    return `<div class="cs"><div class="cs-top"><button class="cs-back" id="cback" aria-label="Back">${ico('back')}</button><span class="cs-sect">${sentence(o.sect || 'Copy trading')}</span><span class="cs-right">${right}</span></div>
       ${o.title ? `<h2 class="cs-t1">${o.title}</h2>` : ''}${o.sub ? `<p class="cs-t2">${o.sub}</p>` : ''}<p class="cs-msg" id="cmsg"${msg ? '' : ' style="display:none"'}>${esc(msg)}</p>
       <div class="cs-body" id="cbody">${o.body || ''}</div>${o.foot ? `<div class="cs-foot" id="cfoot">${o.foot}</div>` : ''}</div>`;
   }
@@ -171,14 +174,14 @@ const CopyTab = (() => {
     const act = m.you ? '' : m.following ? `<button class="cs-btn ghost" data-go="hub" data-p="${P({ m: m.id })}">Rules ${ico('chev')}</button>`
       : m.requested ? '<button class="cs-btn ghost" disabled>Requested</button>' : !m.open ? '<button class="cs-btn" disabled>Closed to new followers</button>' : m.full ? '<button class="cs-btn" disabled>Follower limit reached</button>'
       : `<button class="cs-btn" data-fm="${m.id}">${ico('plus')}${m.activation ? 'Get access' : m.approval ? 'Ask to follow' : 'Follow'}</button>`;
-    const rib = m.you ? ['YOU', 'ro'] : m.following ? ['FOLLOWING', 'ro'] : [m.style ? STYLES[m.style] : 'MASTER', 'tr'];       // the ribbon: same strip as TRADING / DEMO on the Cockpit tags
+    const rib = m.you ? ['You', 'ro'] : m.following ? ['Following', 'ro'] : [m.style ? STYLES[m.style] : 'Master', 'tr'];       // the ribbon: same strip as TRADING / DEMO on the Cockpit tags
     const meterBox = st.trustScore ? `${meter(st.trustScore)}<b>${st.trustScore}/10</b>` : '<em>not enough trades yet</em>';
     return `<div class="cs-dt" data-go="profile" data-p="${P({ id: m.id })}"><i class="cs-dt-hole"></i><div class="cs-dt-in">
-      <span class="cs-dt-rb ${rib[1]}">${esc(String(rib[0]).toUpperCase())}</span>
+      <span class="cs-dt-rb ${rib[1]}">${esc(String(rib[0]))}</span>
       <div class="cs-dt-nm"><b>${esc(m.name)}${m.you ? ' <small>(you)</small>' : ''}${st.verified ? '<i class="cs-vf">&#10003;</i>' : ''}</b><span>${esc(m.headline || (m.style ? STYLES[m.style] : ''))}</span>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px">${rankTag(m.rank, 20)}<small style="font:700 11px var(--head);letter-spacing:1px;color:var(--hint)">${Math.max(0, Math.floor(Number(m.followers) || 0))} FOLLOWER${Number(m.followers) === 1 ? '' : 'S'}</small></div></div>
-      <div class="cs-dt-grid"><div><small class="cs-dt-l">PROFIT &middot; ${F.days} DAYS</small>${st.trades ? `<div class="cs-big ${pos ? 'up' : 'down'}">${money(st.profit)}<small>USD</small></div>` : '<div class="cs-big mut">No trades</div>'}</div>
-        <div><small class="cs-dt-l">TRUST</small><div class="cs-rk">${meterBox}</div></div></div>${act}</div></div>`;
+      <div class="cs-dt-grid"><div><small class="cs-dt-l">Profit &middot; ${F.days} days</small>${st.trades ? `<div class="cs-big ${pos ? 'up' : 'down'}">${money(st.profit)}<small>USD</small></div>` : '<div class="cs-big mut">No trades</div>'}</div>
+        <div><small class="cs-dt-l">Trust</small><div class="cs-rk">${meterBox}</div></div></div>${act}</div></div>`;
   }
   S.discover = {
     load: () => api('/api/copy/masters?' + new URLSearchParams({ q: F.q, sort: F.sort, days: F.days, trust: F.trust, style: F.style, fav: F.fav ? '1' : '0', verified: F.verified ? '1' : '0' })),
@@ -230,8 +233,8 @@ const CopyTab = (() => {
     const n = Math.max(0, Math.floor(Number(d.rank) || 0)), nm = n && typeof BELTS !== 'undefined' ? BELTS[n - 1] : 'No belt yet', col = n && typeof beltTxt === 'function' ? beltTxt(n) : 'var(--hint)';
     const f = Math.max(0, Math.floor(Number(d.followers) || 0)), cell = 'flex:1;display:flex;align-items:center;gap:10px;justify-content:center;padding:6px 4px';
     return `<div class="cs-prk" style="display:flex;align-items:center;margin:10px 0;border-top:1px solid var(--edge);border-bottom:1px solid var(--edge)">
-      <div style="${cell}">${rankTag(n, 34, false)}<span style="display:flex;flex-direction:column;line-height:1.2"><small style="font-size:10px;letter-spacing:1.5px;color:var(--hint)">RANK</small><b style="color:${col}">${esc(nm)}</b></span></div>
-      <div style="${cell};border-left:1px solid var(--edge)"><span style="display:flex;flex-direction:column;line-height:1.2;text-align:center"><small style="font-size:10px;letter-spacing:1.5px;color:var(--hint)">FOLLOWERS</small><b>${f}${d.maxFollowers ? `<small style="color:var(--hint)"> / ${d.maxFollowers}</small>` : ''}</b></span></div></div>`;
+      <div style="${cell}">${rankTag(n, 34, false)}<span style="display:flex;flex-direction:column;line-height:1.2"><small style="font-size:10px;letter-spacing:1.5px;color:var(--hint)">Rank</small><b style="color:${col}">${esc(nm)}</b></span></div>
+      <div style="${cell};border-left:1px solid var(--edge)"><span style="display:flex;flex-direction:column;line-height:1.2;text-align:center"><small style="font-size:10px;letter-spacing:1.5px;color:var(--hint)">Followers</small><b>${f}${d.maxFollowers ? `<small style="color:var(--hint)"> / ${d.maxFollowers}</small>` : ''}</b></span></div></div>`;
   };
   S.profile = { load: loadProf, draw(p, d) {
     if (!d) return gone;
@@ -240,11 +243,11 @@ const CopyTab = (() => {
     const pos = st && st.profit >= 0;
     return { sect: 'COPY TRADING · MASTER', title: '',
       right: `<button class="cs-ico${d.fav ? ' on' : ''}" id="pstar" aria-label="Favourite">${ico('star')}</button><button class="cs-ico" id="pshare" aria-label="Share">${ico('share')}</button>`,
-      body: `<div class="cs-hero"><div class="cs-plate">${avatar('lg')}<span><b>${esc(d.name)}</b><small>${i.verified ? '<i class="up">&#10003; VERIFIED</i> &nbsp;' : ''}${esc(((d.style ? STYLES[d.style] : '') + ' ' + symShort(d.symbols)).trim().toUpperCase())}</small></span></div></div>
+      body: `<div class="cs-hero"><div class="cs-plate">${avatar('lg')}<span><b>${esc(d.name)}</b><small>${i.verified ? '<i class="up">&#10003; Verified</i> &nbsp;' : ''}${esc(((d.style ? STYLES[d.style] : '') + ' ' + symShort(d.symbols)).trim().toUpperCase())}</small></span></div></div>
         ${profRank(d)}
         ${d.headline ? `<p class="cs-sum">${esc(d.headline)}</p>` : ''}
         ${st && st.trades ? `<div class="cs-big ${pos ? 'up' : 'down'}">${money(st.profit)}<small>USD &middot; ${WINS.find((w) => w[0] === win)[1]}</small></div>${curve((d.curves || {})[win])}` : '<div class="cs-big mut">No trades<small>in this period</small></div>'}
-        <div class="cs-rk"><span>TRUST</span>${r ? `${meter(r.n)}<b class="${r.level === 'high' ? 'up' : r.level === 'low' ? 'down' : ''}">${r.n}/10 ${esc(r.level.toUpperCase())}</b>` : '<em>not enough closed trades</em>'}</div>
+        <div class="cs-rk"><span>Trust</span>${r ? `${meter(r.n)}<b class="${r.level === 'high' ? 'up' : r.level === 'low' ? 'down' : ''}">${r.n}/10 ${esc(r.level.toUpperCase())}</b>` : '<em>not enough closed trades</em>'}</div>
         ${symParse(d.symbols).length ? row('Instruments he trades', esc(symShort(d.symbols, 4).toUpperCase()), `<b class="cs-val up">${symParse(d.symbols).length}</b>`, { go: 'p-symbols', p: { id: d.id }, chev: true }) : ''}
         ${row('Terms to follow', hasTerms ? 'Min balance, leverage, stop loss' : 'None set', '', { go: 'terms', p: { id: d.id }, chev: true })}
         ${hasPromise ? row('Promised vs delivered', 'Does he keep his word?', '', { go: 'promised', p: { id: d.id }, chev: true }) : ''}
@@ -309,16 +312,16 @@ const CopyTab = (() => {
   const liveState = () => { const dm = me.demoFirst || { need: 0, done: 0, exempt: false }, locked = !dm.exempt && dm.need > dm.done; return { dm, locked, ok: me.engine === 'live' && !locked }; };
   S.facct = { draw(p) {
     const { dm, locked, ok } = liveState();
-    return { sect: 'FOLLOW', title: 'Demo or live?', sub: 'Practise first. It costs nothing. Every rule starts off; you set them yourself later.', step: '1/2',
+    return { sect: 'Follow', title: 'Demo or live?', sub: 'Practise first. It costs nothing. Every rule starts off; you set them yourself later.', step: '1/2',
       body: opt('account', 'demo', 'Demo', 'Virtual money, real market', true) + opt('account', 'live', 'Live', locked ? `Real money. Unlocks after ${dm.need} demo copies` : me.engine === 'live' ? 'Real money' : 'Live copying is not switched on yet', false, { lk: !ok })
         + (locked ? gauge((Math.min(dm.done, dm.need) / dm.need) * 100, null, 'Demo copies', '', `${Math.min(dm.done, dm.need)} / ${dm.need}`) : ''),
       foot: btn(`Next ${ico('chev')}`, { id: 'fnext' }), wire(root) { root.querySelector('#fnext').onclick = () => go('fconfirm', { m: p.m, account: collect(root).account || 'demo' }); } };
   } };
   S.fconfirm = { load: loadProfM, draw(p, d) {
     if (!d) return gone;
-    return { sect: 'FOLLOW', title: 'Confirm follow', sub: 'Check and go.', step: '2/2',
+    return { sect: 'Follow', title: 'Confirm follow', sub: 'Check and go.', step: '2/2',
       body: `<div class="cs-sumr"><span>Master</span><b>${esc(d.name)}</b></div><div class="cs-sumr"><span>Rules</span><b>All off (you set them)</b></div><div class="cs-sumr"><span>Account</span><b>${p.account === 'live' ? 'Live' : 'Demo'}</b></div><div class="cs-sumr"><span>Mode</span><b>${canAuto() && defMode() === 'auto' ? 'Auto-copy' : 'Manual copy'}</b></div>`
-        + (canAuto() ? '' : '<p class="cs-hint">Link cTrader with the trading permission to use auto-copy. Until then each trade is offered to you to copy by hand.</p><div class="row"><button type="button" class="btn sm" data-ctlink>LINK CTRADER</button></div>')
+        + (canAuto() ? '' : '<p class="cs-hint">Link cTrader with the trading permission to use auto-copy. Until then each trade is offered to you to copy by hand.</p><div class="row"><button type="button" class="btn sm" data-ctlink>Link cTrader</button></div>')
         + (d.activation ? (payOn() ? `<p class="cs-hint">Access costs ${stars(sl().followerStars)}, paid once with Telegram Stars inside Telegram. You are activated by yourself as soon as the payment goes through. You copy them until you unfollow.</p>` : `<p class="cs-hint">Access costs ${stars(sl().followerStars)}, paid once to the master. Ask below, pay the master, and they activate you. You copy them until you unfollow.</p>`) : d.approval ? '<p class="cs-hint">This master approves each follower. You will get a message when they answer.</p>' : ''),
       foot: btn(`${ico('check')}${d.activation ? 'Ask for access' : d.approval ? 'Ask to follow' : 'Start following'}`, { id: 'fgo' }) + lnk('Change something', 'fchange'),
       wire(root) { root.querySelector('#fchange').onclick = back; root.querySelector('#fgo').onclick = (e) => { e.target.disabled = true; startFollow(p.m, p.account); }; } };
@@ -349,10 +352,10 @@ const CopyTab = (() => {
   S.follows = { load: applyPendingKits, draw() {
     const f = fl();
     const card = (x) => `<div class="cs-dt"><i class="cs-dt-hole"></i><div class="cs-dt-in">
-      <span class="cs-dt-rb ${x.paused ? 'ro' : 'tr'}">${x.paused ? 'PAUSED' : 'COPYING'}</span>
+      <span class="cs-dt-rb ${x.paused ? 'ro' : 'tr'}">${x.paused ? 'Paused' : 'Copying'}</span>
       <div class="cs-dt-nm" data-go="profile" data-p="${P({ id: x.master })}" style="cursor:pointer"><b>${esc(x.name)}</b><span>${x.copied ? `${x.copied} closed ${x.copied === 1 ? 'copy' : 'copies'}` : 'No closed copies yet'}</span></div>
-      <div class="cs-dt-grid"><div><small class="cs-dt-l">NET PROFIT</small>${x.copied ? `<div class="cs-big ${x.net >= 0 ? 'up' : 'down'}">${money(x.net)}<small>USD</small></div>` : '<div class="cs-big mut">-</div>'}</div>
-        <span class="cs-pw"><button type="button" class="cs-sw${x.paused ? '' : ' on'}" role="switch" aria-label="Copying ${esc(x.name)}" data-pm="${x.master}"></button><small>${x.paused ? 'PAUSED' : 'COPYING'}</small></span></div>
+      <div class="cs-dt-grid"><div><small class="cs-dt-l">Net profit</small>${x.copied ? `<div class="cs-big ${x.net >= 0 ? 'up' : 'down'}">${money(x.net)}<small>USD</small></div>` : '<div class="cs-big mut">-</div>'}</div>
+        <span class="cs-pw"><button type="button" class="cs-sw${x.paused ? '' : ' on'}" role="switch" aria-label="Copying ${esc(x.name)}" data-pm="${x.master}"></button><small>${x.paused ? 'Paused' : 'Copying'}</small></span></div>
       <div class="cs-chips" role="group" aria-label="Copy mode"><button type="button" class="cs-chip${x.mode === 'auto' ? '' : ' on'}" data-md="manual" data-m="${x.master}" aria-pressed="${x.mode === 'auto' ? 'false' : 'true'}">Manual copy</button><button type="button" class="cs-chip${x.mode === 'auto' ? ' on' : ''}" data-md="auto" data-m="${x.master}" aria-pressed="${x.mode === 'auto' ? 'true' : 'false'}">Auto-copy</button></div>
       <button class="cs-btn ghost" data-go="hub" data-p="${P({ m: x.master })}">Rules ${ico('chev')}</button></div></div>`;
     const allBar = f.length > 1 ? `<p class="cs-lab">All masters</p><div class="cs-chips"><button type="button" class="cs-chip${f.every((x) => x.mode !== 'auto') ? ' on' : ''}" data-mall="manual">All: Manual copy</button><button type="button" class="cs-chip${f.every((x) => x.mode === 'auto') ? ' on' : ''}" data-mall="auto">All: Auto-copy</button></div>` : '';
@@ -666,7 +669,7 @@ const CopyTab = (() => {
     <div class="st-from small">Copied from <b>${c.masterName ? esc(c.masterName) : 'a master trader'}</b>${c.reversed ? ' (reversed)' : ''}</div>${Gauge.gauge(g, 'pos', 1, 0, still)}
     <div class="st-pr small">entry <span class="px">${fxp(g.entry, g.digits)}</span> &rarr; now <span class="px">${fxp(g.price, g.digits)}</span> &middot; SL <span class="px">${g.sl ? fxp(g.sl, g.digits) : 'none'}</span> &middot; TP <span class="px">${g.tp ? fxp(g.tp, g.digits) : 'none'}</span></div>
     <p class="cs-hint">${esc(c.account)} account${lagTxt(c.lagMs)}${c.state === 'close_failed' ? ' &middot; <span class="down">could not close yet, retrying</span>' : ''}</p>${c.note ? `<div class="cs-quote">&ldquo;${esc(c.note)}&rdquo;</div>` : ''}
-    <div class="row"><button class="btn sm danger" data-close="${esc(c.key)}">CLOSE NOW</button></div></div>`;
+    <div class="row"><button class="btn sm danger" data-close="${esc(c.key)}">Close now</button></div></div>`;
   // Same layout as Ops: two gauges a row, the detail of the tapped one opens full width under its row.
   const gridOf = (items, sel, still) => {
     let out = '<div class="st-gg">';
@@ -763,7 +766,7 @@ const CopyTab = (() => {
   } };
   S['set-defaults'] = { draw() {
     return { sect: 'SETTINGS', title: 'Defaults for new follows', sub: 'Used when you follow someone new. You can still change each one.',
-      body: lab('Copy mode') + seg('mode', [['auto', 'Auto-copy'], ['manual', 'Manual copy']], defMode()) + '<p class="cs-hint">Auto-copy only applies once cTrader is linked with the trading permission. Until then every new follow starts on manual copy.</p>' + (canAuto() ? '' : '<div class="row"><button type="button" class="btn sm" data-ctlink>LINK CTRADER</button></div>'),
+      body: lab('Copy mode') + seg('mode', [['auto', 'Auto-copy'], ['manual', 'Manual copy']], defMode()) + '<p class="cs-hint">Auto-copy only applies once cTrader is linked with the trading permission. Until then every new follow starts on manual copy.</p>' + (canAuto() ? '' : '<div class="row"><button type="button" class="btn sm" data-ctlink>Link cTrader</button></div>'),
       foot: btn('Save', { id: 'dsave' }),
       wire(root) { root.querySelector('#dsave').onclick = () => { const v = collect(root); ls.set('cpyDefMode', v.mode === 'manual' ? 'manual' : 'auto'); flash('Saved.'); back(); }; } };
   } };
@@ -836,7 +839,7 @@ const CopyTab = (() => {
   // a master's trade on any other symbol is skipped (for every master you follow).
   // Shared symbol picker: every symbol cTrader offers, grouped by index and sub-index, each with an on/off switch. Used by Profile > Symbols and by Master profile > Public profile.
   // onPick() runs when the person switches something on. Returns the Set of symbols that are on.
-  const symPickerHtml = (d) => '<div id="symbody">' + (d ? '' : note('The list of cTrader symbols could not be loaded. Link cTrader to load it. You can still type a symbol in the box.') + '<div class="row"><button type="button" class="btn sm" data-ctlink>LINK CTRADER</button></div>')
+  const symPickerHtml = (d) => '<div id="symbody">' + (d ? '' : note('The list of cTrader symbols could not be loaded. Link cTrader to load it. You can still type a symbol in the box.') + '<div class="row"><button type="button" class="btn sm" data-ctlink>Link cTrader</button></div>')
     + '<input class="cs-in" id="symq" type="search" placeholder="Search, or type a symbol" autocomplete="off" autocapitalize="characters" spellcheck="false">'
     + '<div class="cs-chips"><button type="button" class="cs-chip" id="symon">Only those on</button><button type="button" class="cs-chip" id="symall">Turn these on</button><button type="button" class="cs-chip" id="symclr">Turn all off</button></div>'
     + '<p class="cs-hint" id="symcount"></p><div id="symlist"></div></div>';
@@ -1130,7 +1133,7 @@ const CopyTab = (() => {
     const have = !!(d && d.symbols && d.symbols.length), n = symParse(mm.symbols).length;
     return { sect: 'MASTER PROFILE', title: 'Instruments I trade', sub: 'Followers see these on your page.',
       body: `<div class="cs-big ${n ? 'up' : 'mut'}" id="symbig">${n}<small>SYMBOL${n === 1 ? '' : 'S'} ON &middot; SHOWN TO FOLLOWERS</small></div>`
-        + (have ? symHexHtml() : `${d ? '' : note('The cTrader symbol list could not be loaded. Link cTrader to pick from the full list. You can type symbols here meanwhile.') + '<div class="row"><button type="button" class="btn sm" data-ctlink>LINK CTRADER</button></div>'}<input class="cs-in" data-f="symbols" maxlength="${SYMMAX}" placeholder="e.g. XAUUSD EURUSD US30" value="${esc(mm.symbols)}">`),
+        + (have ? symHexHtml() : `${d ? '' : note('The cTrader symbol list could not be loaded. Link cTrader to pick from the full list. You can type symbols here meanwhile.') + '<div class="row"><button type="button" class="btn sm" data-ctlink>Link cTrader</button></div>'}<input class="cs-in" data-f="symbols" maxlength="${SYMMAX}" placeholder="e.g. XAUUSD EURUSD US30" value="${esc(mm.symbols)}">`),
       foot: btn('Save', { id: 'msave' }),
       wire(root) {
         let sel = null; const big = root.querySelector('#symbig');
@@ -1490,7 +1493,7 @@ const CopyTab = (() => {
       stopPoll(); host = h; onExit = opts.onExit || null; onDepth = opts.onDepth || null; msg = ''; me = null; seq++; win = 'd' + F.days;
       stack = [{ name: 'discover', params: {} }];
       if (pending !== null) { stack.push({ name: 'profile', params: { id: pending } }); pending = null; }
-      navOn = false; host.innerHTML = '<p class="mut">Loading...</p>'; render();
+      navOn = false; host.innerHTML = '<div class="cs"><div class="cs-sk w40"></div><div class="cs-sk h90"></div><div class="cs-sk h90"></div><div class="cs-sk h90"></div></div>'; hapticOn(host); render();
     },
     openMaster(id) { pending = Number.isInteger(id) ? id : null; },       // a shared link: the next mount opens that master's page
     unmount() { const was = !!host; stopPoll(); unbindBack(); host = null; if (was && navOn) PageNav.clear(); navOn = false; },
