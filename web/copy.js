@@ -1416,6 +1416,19 @@ const CopyTab = (() => {
         if (c) c.onclick = () => ask('Remove your payout wallet? Payouts wait until you add one again.', async () => { if (await call('/api/payout/wallet', { clear: true })) { msg = 'Wallet removed.'; await refresh(); } });
       } };
   } };
+  // The platform's own income: what agents paid for packs. Everything else collected belongs to the sellers and is paid out in TON.
+  const usd = (st, r) => `$${(Number(st || 0) * (r || 0.013)).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  const platformAdmin = (a) => {
+    if (!a.payments || !a.payments.revenue) return '';
+    const rv = a.payments.revenue, po = a.payouts || {}, r = po.starUsd || 0.013;
+    return lab('Platform earnings (yours)')
+      + `<div class="cs-sumr"><span>Pack sales, all time</span><b>${stars(rv.packStars)} · ≈ ${usd(rv.packStars, r)}</b></div>`
+      + `<div class="cs-sumr"><span>Packs sold</span><b>${cnt(rv.packOrders)}</b></div>`
+      + `<div class="cs-sumr"><span>Collected for sellers, all time</span><b>${stars(po.earnedStars)}</b></div>`
+      + `<div class="cs-sumr"><span>Already paid out to sellers</span><b>${stars(po.paidStars)}</b></div>`
+      + `<div class="cs-sumr"><span>Still owed to sellers</span><b>${stars(po.owedStars)} · ≈ ${usd(po.owedStars, r)}</b></div>`
+      + '<p class="cs-hint">Only the pack sales are yours. Every other Star in the bot was collected for an agent or a master (100%, no fee) and is paid to them in TON. When you withdraw Stars on Fragment, keep enough to cover what is still owed, and send that part as TON to the payout wallet below. The dollar amounts use $0.013 a Star.</p>';
+  };
   const payoutAdmin = (x) => (!x ? '' : lab('Payouts to agents and masters (TON)')
     + (x.enabled ? '' : note(esc((x.lastRun && x.lastRun.note) || 'Sending is off.')))
     + `<div class="cs-sumr"><span>Payout wallet (fund this)</span><b style="word-break:break-all">${esc(x.address || 'not set up')}</b></div>`
@@ -1437,6 +1450,7 @@ const CopyTab = (() => {
         + lab('Agents (tap one to fill the id)') + (agents || '<p class="cs-hint">No agents yet.</p>')
         + lab('Agent') + `<input class="cs-in" id="aid" type="number" inputmode="numeric" placeholder="Agent Telegram id" value="${esc(lastAid)}">`
         + '<div class="cs-two"><button class="cs-btn" id="aok">Approve agent</button><button class="cs-btn ghost" id="arm">Remove agent</button></div>'
+        + platformAdmin(a)
         + payoutAdmin(a.payouts)
         + (a.payments && a.payments.enabled ? '<p class="cs-hint">Slots are added automatically when an agent pays for a pack (2,000 slots or more at a time). Nothing is added or corrected by hand.</p>'
           : lab('Add slots after a pack payment') + `<div class="cs-add"><input class="cs-in" id="apacks" type="number" inputmode="numeric" min="1" step="1" value="1"><button class="cs-btn sm" id="apack">Add packs</button></div><p class="cs-hint">1 pack = ${stars(a.packStars || 50000)} = ${cnt(a.packSlots || 2000)} slots.</p>`
