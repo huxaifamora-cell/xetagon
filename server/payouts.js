@@ -230,6 +230,24 @@ export class Payouts {
       lastRun: { at: this.status.at, note: this.status.note }, recent: this.batches.slice(-8).reverse().map((b) => ({ id: b.id, at: b.sentAt || b.at, status: b.status, sellers: b.items.length, stars: b.items.reduce((n, i) => n + i.stars, 0), nano: b.items.reduce((n, i) => n + BigInt(i.nano), 0n).toString(), tries: b.tries || 0 })) };
   }
 
+  // How many of the bot's Stars are really the owner's to take. The sellers are owed `owedStars`; the payout wallet already holds part of that as TON (its value in Stars is counted), the rest
+  // has to stay in Stars until it is converted and sent there. Refunds still to be made also stay. botStars comes from Telegram (getMyStarBalance); null means it could not be read.
+  // Telegram only lets you withdraw Stars older than 21 days, so this is the most you could take, never more: its own withdraw screen shows what is withdrawable today.
+  async withdrawView(botStars, refundStars = 0) {
+    if (botStars === null || botStars === undefined) return { known: false };
+    let owed = 0, t = this.now();
+    for (const l of this.lots.values()) owed += l.stars;
+    for (const b of this.batches) if (b.status === 'sending') for (const i of b.items) owed += i.stars;
+    let rate = this.status.rate || 0;
+    if (this.price) { try { rate = await this.price.tonUsd(); } catch { /* the last known rate, or none */ } }
+    const usable = this.status.balance == null ? 0n : (BigInt(this.status.balance) > PAYOUT_LIMITS.reserveNano ? BigInt(this.status.balance) - PAYOUT_LIMITS.reserveNano : 0n);
+    const walletStars = rate > 0 ? Math.floor((Number(usable) / 1e9) * rate / this.starUsd) : 0;      // what the TON in the payout wallet is worth, in Stars
+    const topUpStars = Math.max(0, owed - walletStars);                                              // still to be converted and sent to the wallet
+    const keepStars = topUpStars + refundStars;
+    return { known: true, botStars, owedStars: owed, refundStars, walletStars, topUpStars, topUpNano: rate > 0 ? Math.floor((topUpStars * this.starUsd / rate) * 1e9).toString() : '',
+      keepStars, safeStars: Math.max(0, botStars - keepStars), rate, at: t };
+  }
+
   // ---- saving (Telegram backup file)
   exportState() {
     return { wallets: [...this.wallets].map(([user, w]) => ({ user, cur: w.cur, next: w.next })), lots: [...this.lots.values()], credited: [...this.credited].slice(-PAYOUT_LIMITS.credited), batches: this.batches,

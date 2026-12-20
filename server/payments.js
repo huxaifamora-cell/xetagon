@@ -209,6 +209,9 @@ export class Payments {
     const mine = [...this.orders.values()].filter((o) => o.buyer === who || (o.seller === who && o.status === 'paid')).sort((a, b) => b.created - a.created).slice(0, n);
     return mine.map((o) => ({ ...this.view(o), you: o.buyer === who ? 'buyer' : 'seller' }));
   }
+  // Stars that must stay in the bot to be given back: paid orders that could not be delivered, and payments that matched no order (both are refunded automatically).
+  refundStars() { let n = 0; for (const o of this.orders.values()) if (o.status === 'unfulfilled') n += o.stars; for (const x of this.strays.values()) n += x.stars; return n; }
+
   adminView() {
     const all = [...this.orders.values()], c = (s) => all.filter((o) => o.status === s).length;
     const row = (o) => ({ ...this.view(o), sellerName: o.seller ? this.#name(o.seller) : 'XETAGON' });

@@ -540,7 +540,16 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
   const slotsInfo = (uid) => ({ enforced: slots.enforced, exempt: isAdmin(uid), followerStars: slots.followerStars, masterStars: slots.masterStars, platformPrice: slots.platformPrice, packStars: slots.packStars, packSlots: slots.packSlots, minBulkSlots: MIN_BULK_SLOTS,
     support: cfg.supportUrl || '', admin: isAdmin(uid), pay: payInfo(), agent: slots.agentView(uid) ? { ...slots.agentView(uid), recent: named(slots.agentView(uid).recent) } : null, master: slots.masterView(uid) });
   const named = (list) => list.map((e) => ({ ...e, fromName: e.from ? social.nameOf(e.from) : '', toName: e.to ? social.nameOf(e.to) : '' }));
-  const slotsAdmin = () => { const o = slots.overview(); return { ...o, agents: o.agents.map((a) => ({ ...a, name: a.name || social.nameOf(a.id) })), recent: named(o.recent), payments: payments ? payments.adminView() : null, payouts: payouts.adminView() }; };
+  // What the bot holds in Stars right now (Bot API getMyStarBalance), read at most once a minute, so the owner page can say how much is safe to withdraw.
+  const starBal = { at: 0, amount: null, error: '' };
+  async function withdrawNow() {
+    if (bot && Date.now() - starBal.at >= 60000) {
+      starBal.at = Date.now();
+      try { const r = await bot.call('getMyStarBalance'); starBal.amount = Number(r && r.amount) || 0; starBal.error = ''; } catch (e) { starBal.error = String(e.message || e).slice(0, 100); }
+    }
+    return { ...(await payouts.withdrawView(starBal.amount, payments ? payments.refundStars() : 0)), error: starBal.error };
+  }
+  const slotsAdmin = (withdraw = null) => { const o = slots.overview(); return { ...o, agents: o.agents.map((a) => ({ ...a, name: a.name || social.nameOf(a.id) })), recent: named(o.recent), payments: payments ? payments.adminView() : null, payouts: payouts.adminView(), withdraw }; };
   // ---- payments: Telegram Stars orders and the owner's list of payments that need attention (payments.js)
   // Earnings and the payout wallet. Anyone can look at their own; the owner sees the payout wallet and what is owed to everyone.
   async function payoutApi(path, req, res, user) {
@@ -595,7 +604,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (slots.isAgent(user.id)) slots.touchAgent(user.id, { name: user.first_name, username: user.username });
     if (path === '/api/slots/me' && get) return json(res, 200, slotsInfo(user.id));
     if (path === '/api/slots/agents' && get) return json(res, 200, { agents: slots.directory(), support: cfg.supportUrl || '' });
-    if (path === '/api/slots/admin' && get) return isAdmin(user.id) ? json(res, 200, slotsAdmin()) : json(res, 403, { error: 'Not allowed.' });
+    if (path === '/api/slots/admin' && get) return isAdmin(user.id) ? json(res, 200, slotsAdmin(await withdrawNow())) : json(res, 403, { error: 'Not allowed.' });
     if (!post) return json(res, 404, { error: 'not found' });
     const b = await readJson(req);
     if (path === '/api/slots/sell') {                                // an Authorized Agent moves slots to a master (the master pays the agent outside the app)
