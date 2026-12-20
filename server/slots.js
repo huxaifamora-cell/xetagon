@@ -13,12 +13,14 @@
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 const fail = (reason) => ({ ok: false, reason });
 const key = (f, m) => `${f}>${m}`;
+export const MIN_BULK_SLOTS = 2000;                // an Authorized Agent buys from the platform in bulk only: 2,000 slots or more at a time
 export const SLOT_LIMITS = { qtyMax: 1000000, log: 500, name: 30, note: 80 };
 const qtyOf = (v) => { const n = Number(v); return Number.isInteger(n) && String(v).trim() !== '' ? n : NaN; };      // whole numbers only
 
 export class SlotLedger {
   // exempt(id): people who never need a slot to follow (the owner's own copy account). isMaster(id): has the master role on.
   constructor({ now = () => Date.now(), enforced = true, exempt = () => false, isMaster = () => true, packSlots = 2000, packStars = 50000, masterStars = 125, followerStars = 250 } = {}) {
+    packSlots = Math.max(MIN_BULK_SLOTS, Math.floor(Number(packSlots)) || MIN_BULK_SLOTS);   // a pack is never smaller than the bulk minimum
     Object.assign(this, { now, enforced: !!enforced, exempt, isMaster, packSlots, packStars, masterStars, followerStars });
     this.agents = new Map();      // id -> { active, since, name, username, balance, bought, packs, sold }
     this.masters = new Map();     // id -> { balance, bought, used }

@@ -12,7 +12,7 @@ import { CTraderData } from './ctraderdata.js';
 import { PriceSource } from './pricesource.js';
 import { DerivLink } from './derivlink.js';
 import { CopySocial } from './copysocial.js';
-import { SlotLedger } from './slots.js';
+import { SlotLedger, MIN_BULK_SLOTS } from './slots.js';
 import { Payments } from './payments.js';
 import { CopyEngine } from './copyengine.js';
 import { CTraderCopyEngine } from './ctradercopy.js';
@@ -528,7 +528,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
   // ---- Slots and Authorized Agents (slots.js). The platform keeps the ledger only; agents, masters and followers settle payments between themselves.
   const dm = (id, text) => { if (bot) Promise.resolve().then(() => bot.send(id, text)).catch(() => {}); };
   const payInfo = () => ({ enabled: !!(payments && payments.enabled), currency: 'XTR' });
-  const slotsInfo = (uid) => ({ enforced: slots.enforced, exempt: isAdmin(uid), followerStars: slots.followerStars, masterStars: slots.masterStars, platformPrice: slots.platformPrice, packStars: slots.packStars, packSlots: slots.packSlots,
+  const slotsInfo = (uid) => ({ enforced: slots.enforced, exempt: isAdmin(uid), followerStars: slots.followerStars, masterStars: slots.masterStars, platformPrice: slots.platformPrice, packStars: slots.packStars, packSlots: slots.packSlots, minBulkSlots: MIN_BULK_SLOTS,
     support: cfg.supportUrl || '', admin: isAdmin(uid), pay: payInfo(), agent: slots.agentView(uid) ? { ...slots.agentView(uid), recent: named(slots.agentView(uid).recent) } : null, master: slots.masterView(uid) });
   const named = (list) => list.map((e) => ({ ...e, fromName: e.from ? social.nameOf(e.from) : '', toName: e.to ? social.nameOf(e.to) : '' }));
   const slotsAdmin = () => { const o = slots.overview(); return { ...o, agents: o.agents.map((a) => ({ ...a, name: a.name || social.nameOf(a.id) })), recent: named(o.recent), payments: payments ? payments.adminView() : null }; };
@@ -563,10 +563,6 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
       return json(res, 200, { order: payments.view(r.order), already: !!r.already });
     }
     if (path === '/api/pay/cancel') { const r = payments.cancel(String(b.id || ''), user.id); return r.ok ? json(res, 200, { ok: true }) : bad(r.reason); }
-    if (path === '/api/pay/admin/resolve') {
-      if (!isAdmin(user.id)) return bad('Not allowed.', 403);
-      const r = await payments.resolve(String(b.id || ''), String(b.action || '')); return r.ok ? json(res, 200, payments.adminView()) : bad(r.reason);
-    }
     return bad('not found', 404);
   }
   async function slotsApi(path, req, res, user) {
@@ -598,7 +594,8 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
       if (!r.already) dm(a, b.active === false ? 'You are no longer an Authorized Agent on XETAGON.' : 'You are now an Authorized Agent on XETAGON. Open the Copy tab (Profile, Slots) to see your agent desk. Your slots are added when your pack payment is confirmed.');
       return json(res, 200, slotsAdmin());
     }
-    if (path === '/api/slots/admin/pack') {                          // credit slots after the agent paid for a pack
+    if ((path === '/api/slots/admin/pack' || path === '/api/slots/admin/adjust') && payments && payments.enabled) return bad('Slots are added automatically when the agent pays. Nothing is added or corrected by hand while payments are on.');
+    if (path === '/api/slots/admin/pack') {                          // credit slots after the agent paid for a pack (only when payments are off)
       if (a === null) return bad('Enter the Telegram id of the agent.');
       const r = slots.creditPack(a, { packs: b.packs, slots: b.slots, by: user.id, note: b.note });
       if (!r.ok) return bad(r.reason);
@@ -990,6 +987,14 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     for (const sym of smc.pinned) for (const tf of smc.timeframes) { if (abort.signal.aborted) return; await smc.watch(sym, tf).catch(() => null); }
   }
 
+  // Payments look after themselves: old orders expire, and anything Telegram refused to refund is refunded again until it goes through (payments.js settle).
+  async function payLoop() {
+    while (!abort.signal.aborted) {
+      try { payments.sweep(); await payments.settle(); } catch (e) { log.warn('payment upkeep failed:', e.message); }
+      await sleep(60000, abort.signal);
+    }
+  }
+
   async function start(port = cfg.port) {
     await new Promise((r) => server.listen(port, '0.0.0.0', r));
     if (!background) return server.address().port;
@@ -998,7 +1003,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     sharedSymbols().then((l) => l && log.info(`cTrader symbol list ready: ${l.length} symbols (shared, no linking needed)`));    // read once now, so the first person to open the list does not wait                           // after the backup is read, so open copies and trail guards are known
     keepAlive();
     tasks.push(feedLoop());
-    if (payments && payments.enabled) log.info('payments on: Telegram Stars, inside the bot');
+    if (payments && payments.enabled) { log.info('payments on: Telegram Stars, inside the bot'); tasks.push(payLoop()); }
     if (smc && smc.pinned.size) tasks.push(pinSmc());
     if (bot) {
       if (cfg.webappUrl) bot.setMenuButton(cfg.webappUrl).catch((e) => log.warn('could not set the menu button:', e.message));

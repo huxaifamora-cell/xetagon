@@ -159,9 +159,11 @@ export class CopySocial {
   // A master who approves each follower: requests wait here until they approve or decline.
   requestsFor(m) { return [...this.requests.values()].filter((r) => r.master === m).map((r) => ({ follower: r.follower, name: this.nameOf(r.follower), rank: this.#rank(r.follower), at: r.at })).sort((a, b) => a.at - b.at); }
   requestedBy(f) { return [...this.requests.values()].filter((r) => r.follower === f).map((r) => r.master); }
-  approve(m, f) {
+  // paid: set only by the payment code, when Telegram confirmed the follower's Stars. With payments running, access is never activated by hand.
+  approve(m, f, { paid = false } = {}) {
     if (!this.requests.has(key(f, m))) return fail('There is no request from that person.');
     const slot = !!(this.slots && this.slots.required(f, m));
+    if (slot && this.slots.autoPay && !paid) return fail('Access is activated automatically when the follower pays the access fee.');
     if (slot) { const c = this.slots.canActivate(m); if (!c.ok) return fail(c.reason); }
     const r = this.follow(f, m, { fromRequest: true });
     if (!r.ok) return r;
@@ -170,6 +172,7 @@ export class CopySocial {
     return { ok: true };
   }
   decline(m, f) {
+    if (this.slots && this.slots.autoPay && this.slots.required(f, m) && this.requests.has(key(f, m))) return fail('This follower is paying for access. The request closes by itself if the payment is not made.');
     if (!this.requests.delete(key(f, m))) return fail('There is no request from that person.');
     this.#changed(); this.#tell(f, 'master', `${this.nameOf(m)} did not accept your request to copy them.`);
     return { ok: true };

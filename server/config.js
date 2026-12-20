@@ -36,7 +36,7 @@ export function loadConfig() {
     // default 50,000 Stars = 2,000 slots, so 25 Stars a slot), masters buy slots from an agent (SLOT_MASTER_STARS a slot) and followers pay SLOT_FOLLOWER_STARS once for access.
     slotsEnforced: e.SLOTS_ENFORCED !== '0',
     slotPackStars: Math.floor(pos(e.SLOT_PACK_STARS, 50000)),
-    slotPackSlots: Math.floor(pos(e.SLOT_PACK_SLOTS, 2000)),
+    slotPackSlots: Math.max(2000, Math.floor(pos(e.SLOT_PACK_SLOTS, 2000))),     // never below 2,000: agents buy in bulk only
     slotMasterStars: Math.floor(pos(e.SLOT_MASTER_STARS, 125)),
     slotFollowerStars: Math.floor(pos(e.SLOT_FOLLOWER_STARS, 250)),
     // Payments are automatic and need no setup beyond the bot token: Telegram Stars are charged inside Telegram and the slots are delivered the moment Telegram confirms the payment.
