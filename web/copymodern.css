@@ -150,3 +150,44 @@ header{background:var(--bg);border-bottom:1px solid var(--edge)}
 @keyframes cssk{to{background-position:-200% 0}}
 .ct-bar{border:1px solid var(--edge);border-radius:16px;background:rgba(28,25,48,.96);color:var(--fg)}
 .ct-bar .btn{border-radius:12px}
+
+/* ======== v2: more modern. Ambient glow, glass surfaces, floating tab bar, richer trader cards ======== */
+body::before{content:"";position:fixed;inset:0 0 auto 0;height:380px;z-index:-1;pointer-events:none;background:radial-gradient(120% 100% at 50% -20%,rgba(139,92,246,.28),transparent 70%)}
+.cs-tg,.cs-tile,.cs-dt,.cs-g,.cs-op,.cs-sg>div,.cs-mc{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012)),var(--card);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.cs-op.on,.pa-tgs .cs-tg.on{background:linear-gradient(180deg,rgba(139,92,246,.18),rgba(139,92,246,.06)),var(--card)}
+.cs-t1{font-size:32px;letter-spacing:-.03em}
+.cs-back,.cs-ico{background:rgba(255,255,255,.06);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+header{background:transparent;border-bottom:0}
+
+/* floating glass tab bar */
+main{padding-bottom:110px}
+#tabs{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-width:520px;margin:0 auto;padding:6px;gap:4px;border:1px solid var(--edge);border-radius:26px;background:rgba(21,19,31,.78);-webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4);box-shadow:0 12px 32px rgba(0,0,0,.5)}
+#tabs button{border-radius:20px;padding:8px 2px 7px;transition:background .18s,color .18s}
+#tabs button.on{background:rgba(139,92,246,.2);color:#C4B5FD}
+.cs-foot{bottom:84px}
+body.nav-off .cs-foot{bottom:0}
+.ct-bar{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+
+/* trader card */
+.cs-tc .cs-dt-in{display:flex;flex-direction:column;gap:14px;padding:16px}
+.cs-tc-h{display:flex;align-items:center;gap:12px}
+.cs-tc-h .cs-dt-nm{flex:1;min-width:0}
+.cs-tc-h .cs-dt-nm b{display:flex;align-items:center;gap:4px;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-tc-h .cs-dt-nm>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.cs-tc .cs-dt-rb{margin:0;flex:none;align-self:flex-start}
+.cs-av2{flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:linear-gradient(135deg,hsl(var(--h) 75% 62%),hsl(calc(var(--h) + 40) 70% 42%));color:#fff;font:700 16px var(--head);text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.cs-tc-m{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.cs-tc-m .cs-big{margin:2px 0 0;font-size:30px}
+.cs-sparkbox{flex:0 0 46%;height:52px}
+.cs-spark{display:block;width:100%;height:100%}
+.cs-nospark{display:block;text-align:right;font-size:12px;color:var(--hint)}
+.cs-curve{margin:10px 0 4px}
+.cs-tc-f{display:flex;flex-wrap:wrap;gap:8px}
+.cs-pill2{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.06);color:var(--fg);font:500 12.5px var(--head);line-height:1.2}
+.cs-pill2 .cs-rtag{margin:0}
+.cs-pill-t{background:rgba(139,92,246,.16);color:#C4B5FD}
+.cs-tc .cs-btn{margin-top:0;min-height:46px;border-radius:14px}
+
+/* trader page hero */
+.cs-hero{background:radial-gradient(120% 140% at 0 0,rgba(139,92,246,.32),transparent 60%),var(--card);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.cs-big.up{text-shadow:0 0 24px rgba(0,200,83,.25)}.cs-big.down{text-shadow:0 0 24px rgba(227,30,22,.25)}

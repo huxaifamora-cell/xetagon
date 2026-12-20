@@ -169,6 +169,15 @@ const CopyTab = (() => {
 
   // ================================================================ screens
   // ---------------------------------------------------------------- discover (the first screen; Portfolio, Profile and Settings are on the bottom bar)
+  // modern bits: a small area chart and an initials avatar (hue comes from the name)
+  let sparkN = 0;
+  const spark = (v, w = 120, h = 48) => {
+    if (!Array.isArray(v) || v.length < 2) return '<span class="cs-nospark">No chart yet</span>';
+    const lo = Math.min(...v), hi = Math.max(...v), sp = hi - lo || 1, c = v[v.length - 1] >= v[0] ? '#00C853' : '#E31E16', id = 'sp' + (++sparkN);
+    const d = v.map((x, i) => `${i ? 'L' : 'M'}${((i / (v.length - 1)) * w).toFixed(1)} ${(h - 3 - ((x - lo) / sp) * (h - 6)).toFixed(1)}`).join(' ');
+    return `<svg class="cs-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".32"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><path d="${d} L${w} ${h} L0 ${h}Z" fill="url(#${id})"/><path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+  };
+  const avOf = (name) => { const t = String(name || '?').trim(); let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) % 360; const ini = t.split(/\s+/).map((x) => x[0]).join('').slice(0, 2).toUpperCase(); return `<span class="cs-av2" style="--h:${h}">${esc(ini)}</span>`; };
   function mcard(m) {
     const st = m.stats || {}, pos = (st.profit || 0) >= 0;
     const act = m.you ? '' : m.following ? `<button class="cs-btn ghost" data-go="hub" data-p="${P({ m: m.id })}">Rules ${ico('chev')}</button>`
@@ -176,12 +185,13 @@ const CopyTab = (() => {
       : `<button class="cs-btn" data-fm="${m.id}">${ico('plus')}${m.activation ? 'Get access' : m.approval ? 'Ask to follow' : 'Follow'}</button>`;
     const rib = m.you ? ['You', 'ro'] : m.following ? ['Following', 'ro'] : [m.style ? STYLES[m.style] : 'Master', 'tr'];       // the ribbon: same strip as TRADING / DEMO on the Cockpit tags
     const meterBox = st.trustScore ? `${meter(st.trustScore)}<b>${st.trustScore}/10</b>` : '<em>not enough trades yet</em>';
-    return `<div class="cs-dt" data-go="profile" data-p="${P({ id: m.id })}"><i class="cs-dt-hole"></i><div class="cs-dt-in">
-      <span class="cs-dt-rb ${rib[1]}">${esc(String(rib[0]))}</span>
-      <div class="cs-dt-nm"><b>${esc(m.name)}${m.you ? ' <small>(you)</small>' : ''}${st.verified ? '<i class="cs-vf">&#10003;</i>' : ''}</b><span>${esc(m.headline || (m.style ? STYLES[m.style] : ''))}</span>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px">${rankTag(m.rank, 20)}<small style="font:700 11px var(--head);letter-spacing:1px;color:var(--hint)">${Math.max(0, Math.floor(Number(m.followers) || 0))} FOLLOWER${Number(m.followers) === 1 ? '' : 'S'}</small></div></div>
-      <div class="cs-dt-grid"><div><small class="cs-dt-l">Profit &middot; ${F.days} days</small>${st.trades ? `<div class="cs-big ${pos ? 'up' : 'down'}">${money(st.profit)}<small>USD</small></div>` : '<div class="cs-big mut">No trades</div>'}</div>
-        <div><small class="cs-dt-l">Trust</small><div class="cs-rk">${meterBox}</div></div></div>${act}</div></div>`;
+    const fo = Math.max(0, Math.floor(Number(m.followers) || 0));
+    return `<div class="cs-dt cs-tc" data-go="profile" data-p="${P({ id: m.id })}"><div class="cs-dt-in">
+      <div class="cs-tc-h">${avOf(m.name)}<div class="cs-dt-nm"><b>${esc(m.name)}${m.you ? ' <small>(you)</small>' : ''}${st.verified ? '<i class="cs-vf">&#10003;</i>' : ''}</b><span>${esc(m.headline || (m.style ? STYLES[m.style] : '') || 'Master trader')}</span></div>
+        <span class="cs-dt-rb ${rib[1]}">${esc(String(rib[0]))}</span></div>
+      <div class="cs-tc-m"><div><small class="cs-dt-l">Profit &middot; ${F.days} days</small>${st.trades ? `<div class="cs-big ${pos ? 'up' : 'down'}">${money(st.profit)}<small>USD</small></div>` : '<div class="cs-big mut">No trades</div>'}</div>
+        <div class="cs-sparkbox">${spark(m.curve)}</div></div>
+      <div class="cs-tc-f"><span class="cs-pill2">${rankTag(m.rank, 18, false)}</span><span class="cs-pill2">${fo} follower${fo === 1 ? '' : 's'}</span><span class="cs-pill2 cs-pill-t">${st.trustScore ? `Trust ${st.trustScore}/10` : 'New'}</span></div>${act}</div></div>`;
   }
   S.discover = {
     load: () => api('/api/copy/masters?' + new URLSearchParams({ q: F.q, sort: F.sort, days: F.days, trust: F.trust, style: F.style, fav: F.fav ? '1' : '0', verified: F.verified ? '1' : '0' })),
@@ -212,11 +222,9 @@ const CopyTab = (() => {
   const WINS = [['d7', '7 days'], ['d30', '30 days'], ['d90', '90 days'], ['all', 'All time']];
   const loadProf = (p) => api('/api/copy/master?id=' + p.id);
   const gone = { title: 'Master', body: '<p class="cs-empty">This page is not available.</p>' };
-  function curve(pts, h = 70) {
+  function curve(pts, h = 120) {
     if (!pts || pts.length < 2) return '<p class="cs-hint">The curve appears after a few closed trades.</p>';
-    const W = 320, vs = pts.map((p) => p.v), lo = Math.min(0, ...vs), hi = Math.max(0, ...vs), span = hi - lo || 1, y = (v) => (h - 6 - ((v - lo) / span) * (h - 12)).toFixed(1);
-    const line = pts.map((p, i) => `${((i / (pts.length - 1)) * W).toFixed(1)},${y(p.v)}`).join(' '), up = vs[vs.length - 1] >= 0, col = up ? 'var(--up)' : 'var(--down)';
-    return `<svg viewBox="0 0 ${W} ${h}" style="width:100%;height:${h}px" role="img" aria-label="Equity curve"><line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="var(--edge)" stroke-dasharray="3 3"/><polyline points="${line}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+    return `<div class="cs-curve" style="height:${h}px" role="img" aria-label="Equity curve">${spark(pts.map((p) => p.v), 320, h)}</div>`;
   }
   const followFoot = (d) => d.you ? '' : d.following ? btn(`Rules ${ico('chev')}`, { id: 'frules' }) + lnk(d.paused ? 'Resume copying' : 'Pause copying', 'fpause')
     : d.requested ? btn('Requested (cancel)', { id: 'funf', cls: 'ghost' }) : !d.open ? btn('Closed to new followers', { dis: 1 }) : d.full ? btn('Follower limit reached', { dis: 1 })
