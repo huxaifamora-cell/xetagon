@@ -3,11 +3,11 @@
 //   Platform --> Authorized Agent --> Master --> Follower
 //
 // A slot is just a number in this ledger (nothing to see, copy or share). One slot is used for each follower a master activates.
-//   - The platform credits an Authorized Agent with slots after the agent pays for a pack (default $1,000 = 2,000 slots).
-//   - The agent moves slots to a master (the master pays the agent outside the app).
-//   - The follower asks to copy a master, pays the master the access fee outside the app, and the master activates them: one slot is used up.
+//   - The platform credits an Authorized Agent with slots after the agent pays for a pack (default 50,000 Stars = 2,000 slots).
+//   - A master buys slots from an agent with Telegram Stars (default 125 a slot); the slots move from the agent to the master by themselves.
+//   - The follower asks to copy a master and pays the access fee in Stars (default 250); they are activated by themselves and one of the master's slots is used up.
 //   - Access lasts until the follower unfollows. The slot does not come back, so a follower who returns needs a new one.
-// Slots never expire. The platform does not handle the money between agent, master and follower: it only keeps this ledger.
+// Slots never expire. The payments are made and recognised in payments.js; this file only keeps the ledger.
 // Only the owner (ADMIN_IDS) can approve an Authorized Agent (people contact support first) and credit a pack.
 // State is small and lives in memory; exportState/importState save it in the Telegram backup file like the rest of copy trading.
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -18,21 +18,21 @@ const qtyOf = (v) => { const n = Number(v); return Number.isInteger(n) && String
 
 export class SlotLedger {
   // exempt(id): people who never need a slot to follow (the owner's own copy account). isMaster(id): has the master role on.
-  constructor({ now = () => Date.now(), enforced = true, exempt = () => false, isMaster = () => true, packSlots = 2000, packUsd = 1000, masterPrice = 2.5, followerFee = 5 } = {}) {
-    Object.assign(this, { now, enforced: !!enforced, exempt, isMaster, packSlots, packUsd, masterPrice, followerFee });
+  constructor({ now = () => Date.now(), enforced = true, exempt = () => false, isMaster = () => true, packSlots = 2000, packStars = 50000, masterStars = 125, followerStars = 250 } = {}) {
+    Object.assign(this, { now, enforced: !!enforced, exempt, isMaster, packSlots, packStars, masterStars, followerStars });
     this.agents = new Map();      // id -> { active, since, name, username, balance, bought, packs, sold }
     this.masters = new Map();     // id -> { balance, bought, used }
     this.activations = new Map(); // "follower>master" -> { follower, master, at }: access in force (removed when the follower unfollows)
     this.log = [];                // newest last: { at, kind, from, to, qty, by, note }
     this.onChange = null;         // called after every saved change (the app schedules a backup)
-    this.autoPay = false;         // true when payments run in the app: followers pay on-chain and are activated automatically
+    this.autoPay = false;         // true when payments run in the app: followers pay with Telegram Stars and are activated automatically
   }
   #changed() { try { this.onChange && this.onChange(); } catch { /* saving must never break a request */ } }
   #add(e) { this.log.push({ at: this.now(), ...e }); if (this.log.length > SLOT_LIMITS.log) this.log.splice(0, this.log.length - SLOT_LIMITS.log); }
   #master(id) { let m = this.masters.get(id); if (!m) { m = { balance: 0, bought: 0, used: 0 }; this.masters.set(id, m); } return m; }
 
-  // What the platform charges an agent for one slot (pack price divided by pack size, $0.50 with the defaults).
-  get platformPrice() { return this.packSlots > 0 ? this.packUsd / this.packSlots : 0; }
+  // What the platform charges an agent for one slot, in Stars (pack price divided by pack size, 25 with the defaults).
+  get platformPrice() { return this.packSlots > 0 ? this.packStars / this.packSlots : 0; }
 
   // ---- who needs a slot
   // Does this follower need a master's activation (one slot) to copy this master? Not when slots are off or the follower is exempt.
@@ -94,7 +94,7 @@ export class SlotLedger {
     a.balance += d; this.#add({ kind: 'adjust', to: id, qty: d, by, note: clean(note, SLOT_LIMITS.note) }); this.#changed();
     return { ok: true, balance: a.balance };
   }
-  // An agent moves slots to a master (the master pays the agent outside the app).
+  // An agent moves slots to a master (the master pays the agent).
   sell(agentId, masterId, qty) {
     const a = this.agents.get(agentId); if (!a || !a.active) return fail('Only an Authorized Agent can sell slots.');
     if (!Number.isInteger(masterId) || !this.isMaster(masterId)) return fail('That person has not switched the master role on.');
@@ -119,7 +119,7 @@ export class SlotLedger {
     let inAgents = 0, inMasters = 0, used = 0, bought = 0;
     for (const a of this.agents.values()) { inAgents += a.balance; bought += a.bought; }
     for (const m of this.masters.values()) { inMasters += m.balance; used += m.used; }
-    return { enforced: this.enforced, packUsd: this.packUsd, packSlots: this.packSlots, bought, inAgents, inMasters, used, activeAccess: this.activations.size,
+    return { enforced: this.enforced, packStars: this.packStars, packSlots: this.packSlots, bought, inAgents, inMasters, used, activeAccess: this.activations.size,
       agents: [...this.agents].map(([id, a]) => ({ id, active: a.active, name: a.name, username: a.username, balance: a.balance, bought: a.bought, packs: a.packs, sold: a.sold, since: a.since })).sort((x, y) => y.bought - x.bought),
       recent: this.log.slice(-15).reverse() };
   }

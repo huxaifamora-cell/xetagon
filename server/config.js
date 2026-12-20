@@ -32,22 +32,17 @@ export function loadConfig() {
     groupUrl: (e.TELEGRAM_GROUP_URL || e.BARRACKS_GROUP_URL || '').trim(),
     channelUrl: (e.TELEGRAM_CHANNEL_URL || e.BARRACKS_CHANNEL_URL || '').trim(),
     // Slots (server/slots.js): a follower can copy a master only after the master activates them with one slot. SLOTS_ENFORCED=0 turns the rule off (anyone can follow, as before).
-    // Authorized Agents buy slots from the platform in packs (SLOT_PACK_USD buys SLOT_PACK_SLOTS slots, default $1,000 = 2,000 slots, so $0.50 a slot), masters buy slots from an agent
-    // (SLOT_MASTER_PRICE a slot) and followers pay their master SLOT_FOLLOWER_FEE once. The platform only keeps the slot ledger; it never handles those payments.
+    // Everything is bought with Telegram Stars, inside the bot (server/payments.js). Authorized Agents buy slots from the platform in packs (SLOT_PACK_STARS buys SLOT_PACK_SLOTS slots,
+    // default 50,000 Stars = 2,000 slots, so 25 Stars a slot), masters buy slots from an agent (SLOT_MASTER_STARS a slot) and followers pay SLOT_FOLLOWER_STARS once for access.
     slotsEnforced: e.SLOTS_ENFORCED !== '0',
-    slotPackUsd: pos(e.SLOT_PACK_USD, 1000),
+    slotPackStars: Math.floor(pos(e.SLOT_PACK_STARS, 50000)),
     slotPackSlots: Math.floor(pos(e.SLOT_PACK_SLOTS, 2000)),
-    slotMasterPrice: pos(e.SLOT_MASTER_PRICE, 2.5),
-    slotFollowerFee: pos(e.SLOT_FOLLOWER_FEE, 5),
-    // Payments inside the platform: USDT on TON, wallet to wallet, no central account (server/payments.js). They switch on when PLATFORM_TON_ADDRESS is set (and slots are on).
-    // Agents pay the platform wallet for a pack; masters pay the agent's own wallet; followers pay the master's own wallet. The platform only READS the chain to see that a payment arrived.
-    payAddress: (e.PLATFORM_TON_ADDRESS || '').trim(),
-    tonNetwork: e.TON_NETWORK === 'testnet' ? 'testnet' : 'mainnet',
-    tonApiKey: (e.TON_API_KEY || '').trim(),
-    tonUsdtMaster: (e.TON_USDT_MASTER || '').trim(),          // mainnet: the real USDT is used when this is empty. On testnet set the test jetton you are using.
-    payPollSeconds: Math.max(5, Math.floor(pos(e.PAY_POLL_SECONDS, 15))),
+    slotMasterStars: Math.floor(pos(e.SLOT_MASTER_STARS, 125)),
+    slotFollowerStars: Math.floor(pos(e.SLOT_FOLLOWER_STARS, 250)),
+    // Payments are automatic and need no setup beyond the bot token: Telegram Stars are charged inside Telegram and the slots are delivered the moment Telegram confirms the payment.
+    // PAYMENTS=0 switches them off.
+    paymentsEnabled: e.PAYMENTS !== '0',
     payOrderMinutes: Math.max(5, Math.floor(pos(e.PAY_ORDER_MINUTES, 30))),
-    payLateHours: Math.max(1, Math.floor(pos(e.PAY_LATE_HOURS, 24))),
     // Where people go to ask for Authorized Agent approval: SUPPORT_URL (a t.me or https link), or SUPPORT_USERNAME (a Telegram username), else your Telegram group link.
     supportUrl: /^https:\/\/[^\s"'<>]+$/.test((e.SUPPORT_URL || '').trim()) ? (e.SUPPORT_URL || '').trim() : /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(supportUser) ? `https://t.me/${supportUser}` : (e.TELEGRAM_GROUP_URL || e.BARRACKS_GROUP_URL || '').trim(),
     // Social pages shown as icons under the Telegram tags on the Community page (full https addresses). A link left empty is not shown.

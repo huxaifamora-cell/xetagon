@@ -55,6 +55,17 @@ export class Bot {
 
   answerCallback(id, text) { return this.call('answerCallbackQuery', { callback_query_id: id, text, show_alert: true, cache_time: 0 }); }
 
+  // ---- Telegram Stars (currency XTR). Digital goods are paid with Stars only: no provider token, and exactly one price line.
+  // Returns a link the mini app opens with Telegram.WebApp.openInvoice(link).
+  createStarsInvoice({ title, description, payload, stars }) {
+    return this.call('createInvoiceLink', { title: String(title).slice(0, 32), description: String(description).slice(0, 255), payload: String(payload).slice(0, 128),
+      currency: 'XTR', prices: [{ label: String(title).slice(0, 32), amount: stars }] }, AbortSignal.timeout(20000));
+  }
+  // Telegram waits (about 10 seconds) for this before it takes the Stars. ok=false stops the payment and shows `error` to the person.
+  answerPreCheckout(id, ok, error) { return this.call('answerPreCheckoutQuery', ok ? { pre_checkout_query_id: id, ok: true } : { pre_checkout_query_id: id, ok: false, error_message: String(error || 'This payment cannot be made now.').slice(0, 200) }, AbortSignal.timeout(8000)); }
+  // Gives the Stars back to the person (used when a paid order cannot be delivered).
+  refundStars(userId, chargeId) { return this.call('refundStarPayment', { user_id: userId, telegram_payment_charge_id: chargeId }, AbortSignal.timeout(20000)); }
+
   setMenuButton(url, text = 'XETAGON TERMINAL') {
     return this.call('setChatMenuButton', { menu_button: { type: 'web_app', text, web_app: { url } } });
   }
@@ -64,7 +75,7 @@ export class Bot {
     let offset = 0;
     while (!this.abort.signal.aborted) {
       try {
-        const updates = await this.call('getUpdates', { offset, timeout: 50, allowed_updates: ['message', 'callback_query'] }, this.abort.signal);
+        const updates = await this.call('getUpdates', { offset, timeout: 50, allowed_updates: ['message', 'callback_query', 'pre_checkout_query'] }, this.abort.signal);
         for (const u of updates) {
           offset = u.update_id + 1;
           try { await handler(u); } catch (e) { log.error('update handler failed', e); }

@@ -14,7 +14,6 @@ import { DerivLink } from './derivlink.js';
 import { CopySocial } from './copysocial.js';
 import { SlotLedger } from './slots.js';
 import { Payments } from './payments.js';
-import { TonClient, USDT_MASTER_MAINNET } from './ton.js';
 import { CopyEngine } from './copyengine.js';
 import { CTraderCopyEngine } from './ctradercopy.js';
 import { CTraderLink } from './ctraderlink.js';
@@ -43,7 +42,7 @@ const sleep = (ms, signal) => new Promise((r) => { const t = setTimeout(r, ms); 
 
 const HELP = '<b>XETAGON bot</b>\nOpen the XETAGON terminal';
 
-export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, link, ctrader, social, engine, ctEngine, desk, guards, log = console, background = true, ledger, slots, payments, ton } = {}) {
+export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, link, ctrader, social, engine, ctEngine, desk, guards, log = console, background = true, ledger, slots, payments } = {}) {
   store ||= new Store(cfg.dbPath);
   svc ||= new Service(store, undefined, log);
   svc.smcAlerts = false; svc.smcOnly = !!cfg.smcOnly; svc.smcParams = { swingLen: cfg.smcSwingLen || 3, internalLen: cfg.smcInternalLen || 2, earlySwingLen: cfg.smcEarlySwingLen };
@@ -62,17 +61,16 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
   social.ledger ||= ledger;
   // Slots: a follower copies a master only after the master activates them with one slot (see slots.js). The owner's own account (ADMIN_IDS) never needs one.
   slots ||= social.slots || new SlotLedger({ enforced: cfg.slotsEnforced === true, exempt: (id) => isAdmin(id), isMaster: (id) => !!(social.profiles.get(id) && social.profiles.get(id).master),
-    packSlots: cfg.slotPackSlots, packUsd: cfg.slotPackUsd, masterPrice: cfg.slotMasterPrice, followerFee: cfg.slotFollowerFee });
+    packSlots: cfg.slotPackSlots, packStars: cfg.slotPackStars, masterStars: cfg.slotMasterStars, followerStars: cfg.slotFollowerStars });
   social.slots ||= slots;
-  // Payments (payments.js): USDT on TON, wallet to wallet. They switch on when PLATFORM_TON_ADDRESS is set and slots are on. The platform only READS the chain.
-  if (!payments && cfg.payAddress && slots.enforced) {
-    const usdtMaster = cfg.tonUsdtMaster || (cfg.tonNetwork === 'testnet' ? '' : USDT_MASTER_MAINNET);
-    ton ||= new TonClient({ network: cfg.tonNetwork, apiKey: cfg.tonApiKey, master: usdtMaster, log });
-    payments = new Payments({ client: ton, slots, social, platformAddress: cfg.payAddress, network: cfg.tonNetwork, packUsd: cfg.slotPackUsd, masterPrice: cfg.slotMasterPrice, followerFee: cfg.slotFollowerFee,
-      orderMs: (cfg.payOrderMinutes || 30) * 60000, lateMs: (cfg.payLateHours || 24) * 3600000, notify: (id, text) => dm(id, text), log });
-    if (!payments.enabled) log.warn('PLATFORM_TON_ADDRESS or the USDT master is not valid: payments stay off');
+  // Payments (payments.js): Telegram Stars only, inside the bot. Automatic: no wallet, no address, nothing to approve. They need the bot token and the bot's own update polling
+  // (that is how Telegram sends the payment approval and the "paid" message), so they stay off without BOT_TOKEN or with POLL_COMMANDS=0. PAYMENTS=0 switches them off.
+  if (!payments && slots.enforced && cfg.paymentsEnabled !== false) {
+    payments = new Payments({ bot, slots, social, enabled: !!bot && cfg.pollCommands !== false, packStars: cfg.slotPackStars, masterStars: cfg.slotMasterStars, followerStars: cfg.slotFollowerStars,
+      orderMs: (cfg.payOrderMinutes || 30) * 60000, notify: (id, text) => dm(id, text), log });
+    if (!payments.enabled) log.warn('Payments stay off: they need BOT_TOKEN and POLL_COMMANDS enabled (Telegram sends the payment messages to the bot)');
   }
-  slots.autoPay = !!(payments && payments.enabled);        // followers pay in the app and are activated automatically
+  slots.autoPay = !!(payments && payments.enabled);        // followers pay with Stars in the app and are activated automatically
   engine ||= new CopyEngine({ social, link, ledger, mode: cfg.copyEngine || 'off', log,
     notify: async (id, text, kind) => {      // one place where every copy message leaves: the person's own chat, plus each extra group or channel that wants this kind
       if (!bot) return;
@@ -529,46 +527,45 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
   };
   // ---- Slots and Authorized Agents (slots.js). The platform keeps the ledger only; agents, masters and followers settle payments between themselves.
   const dm = (id, text) => { if (bot) Promise.resolve().then(() => bot.send(id, text)).catch(() => {}); };
-  const payInfo = (uid) => ({ enabled: !!(payments && payments.enabled), network: cfg.tonNetwork, wallet: payments && payments.enabled ? payments.walletOf(uid) : null,
-    usdt: payments && payments.enabled ? payments.usdtAddress : '' });
-  const slotsInfo = (uid) => ({ enforced: slots.enforced, exempt: isAdmin(uid), followerFee: slots.followerFee, masterPrice: slots.masterPrice, platformPrice: slots.platformPrice, packUsd: slots.packUsd, packSlots: slots.packSlots,
-    support: cfg.supportUrl || '', admin: isAdmin(uid), pay: payInfo(uid), agent: slots.agentView(uid) ? { ...slots.agentView(uid), recent: named(slots.agentView(uid).recent) } : null, master: slots.masterView(uid) });
+  const payInfo = () => ({ enabled: !!(payments && payments.enabled), currency: 'XTR' });
+  const slotsInfo = (uid) => ({ enforced: slots.enforced, exempt: isAdmin(uid), followerStars: slots.followerStars, masterStars: slots.masterStars, platformPrice: slots.platformPrice, packStars: slots.packStars, packSlots: slots.packSlots,
+    support: cfg.supportUrl || '', admin: isAdmin(uid), pay: payInfo(), agent: slots.agentView(uid) ? { ...slots.agentView(uid), recent: named(slots.agentView(uid).recent) } : null, master: slots.masterView(uid) });
   const named = (list) => list.map((e) => ({ ...e, fromName: e.from ? social.nameOf(e.from) : '', toName: e.to ? social.nameOf(e.to) : '' }));
   const slotsAdmin = () => { const o = slots.overview(); return { ...o, agents: o.agents.map((a) => ({ ...a, name: a.name || social.nameOf(a.id) })), recent: named(o.recent), payments: payments ? payments.adminView() : null }; };
-  // ---- payments: orders, wallets and the owner's list of payments that need attention (payments.js)
-  let kick = 0;
+  // ---- payments: Telegram Stars orders and the owner's list of payments that need attention (payments.js)
   async function payApi(path, req, res, user) {
     const get = req.method === 'GET', post = req.method === 'POST';
     const bad = (reason, code = 400) => json(res, code, { error: reason });
     const id = (v) => { const n = Number(v); return Number.isInteger(n) ? n : null; };
-    if (path === '/api/pay/me' && get) return json(res, 200, { ...payInfo(user.id), orders: payments && payments.enabled ? payments.listFor(user.id) : [] });
+    if (path === '/api/pay/me' && get) return json(res, 200, { ...payInfo(), orders: payments && payments.enabled ? payments.listFor(user.id) : [] });
     if (!payments || !payments.enabled) return bad('Payments are not switched on.', 503);
     social.touch(user.id, user.first_name);
     if (path === '/api/pay/order' && get) {
       const o = payments.get(String(new URL(req.url, 'http://x').searchParams.get('id') || ''), user.id, isAdmin(user.id));
       if (!o) return bad('Payment not found.', 404);
-      if (o.status === 'pending' && Date.now() - kick > 5000) { kick = Date.now(); payments.poll().catch(() => {}); }          // look at the chain now, not only on the timer
+      payments.sweep();
       return json(res, 200, { order: payments.view(o) });
     }
     if (path === '/api/pay/admin' && get) return isAdmin(user.id) ? json(res, 200, payments.adminView()) : bad('Not allowed.', 403);
     if (!post) return bad('not found', 404);
     const b = await readJson(req);
-    if (path === '/api/pay/wallet') { const r = b.clear ? payments.clearWallet(user.id) : payments.setWallet(user.id, b.address); return r.ok ? json(res, 200, payInfo(user.id)) : bad(r.reason); }
     if (path === '/api/pay/order') {
       const kind = String(b.kind || '');
       if (kind === 'access' && !social.me(user.id).follower) social.activate(user.id, 'follower');
       const r = payments.createOrder({ kind, buyer: user.id, agent: b.agent, master: b.master, qty: b.qty });
       if (!r.ok) return bad(r.reason);
-      if (kind === 'access') {                                                                  // the master sees the request while the follower pays
+      if (kind === 'access' && !r.already) {                                                    // the master sees the request while the follower pays
         const f = social.follow(user.id, id(b.master));
         if (!f.ok) { payments.cancel(r.order.id, user.id); return bad(f.reason); }
       }
+      const inv = await payments.invoice(r.order);                                              // the Stars invoice the app opens inside Telegram
+      if (!inv.ok) { if (!r.already) payments.cancel(r.order.id, user.id); return bad(inv.reason, 502); }
       return json(res, 200, { order: payments.view(r.order), already: !!r.already });
     }
     if (path === '/api/pay/cancel') { const r = payments.cancel(String(b.id || ''), user.id); return r.ok ? json(res, 200, { ok: true }) : bad(r.reason); }
     if (path === '/api/pay/admin/resolve') {
       if (!isAdmin(user.id)) return bad('Not allowed.', 403);
-      const r = payments.resolve(String(b.id || ''), String(b.action || '')); return r.ok ? json(res, 200, payments.adminView()) : bad(r.reason);
+      const r = await payments.resolve(String(b.id || ''), String(b.action || '')); return r.ok ? json(res, 200, payments.adminView()) : bad(r.reason);
     }
     return bad('not found', 404);
   }
@@ -584,7 +581,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (!post) return json(res, 404, { error: 'not found' });
     const b = await readJson(req);
     if (path === '/api/slots/sell') {                                // an Authorized Agent moves slots to a master (the master pays the agent outside the app)
-      if (payments && payments.enabled) return bad('Slots are bought and paid for in the app with USDT. Masters buy from your agent desk page.');
+      if (payments && payments.enabled) return bad('Slots are bought and paid for in the app with Telegram Stars. Masters buy from your agent desk page.');
       const m = id(b.master); if (m === null) return bad('Pick a master.');
       const r = slots.sell(user.id, m, b.qty);
       if (!r.ok) return bad(r.reason);
@@ -940,6 +937,16 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     return social.addDest(uid, { chat: String(info.id), title: info.title || (info.username && '@' + info.username) || 'Telegram chat', type: info.type });
   }
   async function onUpdate(u) {
+    // Telegram Stars: approve the payment before Telegram takes the Stars, then deliver when it says the Stars were taken.
+    if (u.pre_checkout_query) {
+      const q = u.pre_checkout_query, r = payments ? payments.preCheckout(q) : { ok: false, reason: 'Payments are switched off.' };
+      await bot.answerPreCheckout(q.id, r.ok, r.reason).catch((e) => log.warn('pre-checkout answer failed:', e.message));
+      return;
+    }
+    if (u.message && u.message.successful_payment) {
+      if (payments && u.message.from) await payments.paid(u.message.successful_payment, u.message.from.id).catch((e) => log.error('payment delivery failed', e));
+      return;
+    }
     if (u.message && u.message.from && !u.message.from.is_bot && inRankGroup(u.message.chat)) { tagFailed.delete(`${u.message.from.id}:${(store.rankGet(u.message.from.id) || {}).tag}`); await applyRankTag(u.message.from.id); }
     const cq = u.callback_query;
     if (cq && /^xp_[0-9a-z]+_[0-9a-f]{8}$/.test(cq.data || '')) {     // "My XP status" under a channel alert: answered as a pop-up for that person only
@@ -983,14 +990,6 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     for (const sym of smc.pinned) for (const tf of smc.timeframes) { if (abort.signal.aborted) return; await smc.watch(sym, tf).catch(() => null); }
   }
 
-  // Looks at the chain for the exact amounts of open payments (nothing is called while no payment is waiting).
-  async function payLoop() {
-    while (!abort.signal.aborted) {
-      try { await payments.poll(); } catch (e) { log.warn('payment loop error:', e.message); }
-      await sleep((cfg.payPollSeconds || 15) * 1000, abort.signal);
-    }
-  }
-
   async function start(port = cfg.port) {
     await new Promise((r) => server.listen(port, '0.0.0.0', r));
     if (!background) return server.address().port;
@@ -999,7 +998,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     sharedSymbols().then((l) => l && log.info(`cTrader symbol list ready: ${l.length} symbols (shared, no linking needed)`));    // read once now, so the first person to open the list does not wait                           // after the backup is read, so open copies and trail guards are known
     keepAlive();
     tasks.push(feedLoop());
-    if (payments && payments.enabled) { tasks.push(payLoop()); log.info(`payments on: USDT on TON (${cfg.tonNetwork}), wallet to wallet`); }
+    if (payments && payments.enabled) log.info('payments on: Telegram Stars, inside the bot');
     if (smc && smc.pinned.size) tasks.push(pinSmc());
     if (bot) {
       if (cfg.webappUrl) bot.setMenuButton(cfg.webappUrl).catch((e) => log.warn('could not set the menu button:', e.message));
@@ -1022,7 +1021,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     store.close?.();
   }
 
-  return { server, start, stop, svc, store, notify, checkPriceAlerts, checkSniperFlows, smc, prices, desk, stn, slots, social, payments };
+  return { server, start, stop, svc, store, notify, checkPriceAlerts, checkSniperFlows, smc, prices, desk, stn, slots, social, payments, onUpdate };
 }
 
 // ------------------------------------------------------------ main

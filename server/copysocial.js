@@ -130,8 +130,8 @@ export class CopySocial {
     if ((mm.approval || slot) && !fromRequest) {
       if (!this.requests.has(k)) {
         this.requests.set(k, { follower: f, master: m, at: this.now() }); this.#changed();
-        this.#tell(m, 'master', slot && this.slots.autoPay ? `${fp.name} asked to copy you and is paying the $${this.slots.followerFee} access fee to your wallet. You will be told when it arrives; they are activated automatically (1 slot, you have ${this.slots.balanceOf(m)}).`
-          : slot ? `${fp.name} asked to copy you. Collect their $${this.slots.followerFee} access fee, then open the Copy tab (Profile, Master profile, Pending followers) and tap Activate. It uses 1 slot (you have ${this.slots.balanceOf(m)}).`
+        this.#tell(m, 'master', slot && this.slots.autoPay ? `${fp.name} asked to copy you and is paying the ${this.slots.followerStars} Stars access fee. You will be told when it is paid; they are activated automatically (1 slot, you have ${this.slots.balanceOf(m)}).`
+          : slot ? `${fp.name} asked to copy you. Collect their ${this.slots.followerStars} Stars access fee, then open the Copy tab (Profile, Master profile, Pending followers) and tap Activate. It uses 1 slot (you have ${this.slots.balanceOf(m)}).`
           : `${fp.name} asked to copy you. Open the Copy tab (Profile) to approve or decline.`);
       }
       return { ok: true, pending: true };
