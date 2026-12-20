@@ -1418,6 +1418,18 @@ const CopyTab = (() => {
   } };
   // The platform's own income: what agents paid for packs. Everything else collected belongs to the sellers and is paid out in TON.
   const usd = (st, r) => `$${(Number(st || 0) * (r || 0.013)).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+  // How much of the Stars in the bot you can take without leaving sellers short (payouts.js withdrawView).
+  const withdrawBlock = (w, r) => {
+    if (!w || !w.known) return `<p class="cs-hint">Could not read the Stars in your bot${w && w.error ? ' (' + esc(w.error) + ')' : ''}. Try again in a minute.</p>`;
+    return lab('How much you can safely withdraw')
+      + `<div class="cs-sumr"><span>Stars in your bot now</span><b>${stars(w.botStars)}</b></div>`
+      + `<div class="cs-sumr"><span>Must stay: owed to sellers or to be refunded</span><b>${stars(w.keepStars)}</b></div>`
+      + (w.walletStars ? `<div class="cs-sumr"><span>Already covered by TON in the payout wallet</span><b>${stars(w.walletStars)}</b></div>` : '')
+      + `<div class="cs-sumr"><span><b>Safe to withdraw (at most)</b></span><b>${stars(w.safeStars)} · ≈ ${usd(w.safeStars, r)}</b></div>`
+      + (w.safeStars < 1000 ? '<p class="cs-hint">Telegram only withdraws 1,000 Stars or more, so there is nothing to withdraw yet.</p>' : '')
+      + (w.topUpStars ? `<div class="cs-sumr"><span>Still to send to the payout wallet as TON</span><b>${stars(w.topUpStars)}${w.topUpNano ? ' · ≈ ' + tonf(w.topUpNano) : ''}</b></div>` : '')
+      + '<p class="cs-hint">This is the most you can take, never more. Telegram only lets you withdraw Stars that are more than 21 days old, and its own withdraw screen shows how much that is today: take the smaller of the two. Sellers are paid from the payout wallet, so when "still to send" above is not zero, withdraw that part first and send it as TON to the wallet below.</p>';
+  };
   const platformAdmin = (a) => {
     if (!a.payments || !a.payments.revenue) return '';
     const rv = a.payments.revenue, po = a.payouts || {}, r = po.starUsd || 0.013;
@@ -1427,6 +1439,7 @@ const CopyTab = (() => {
       + `<div class="cs-sumr"><span>Collected for sellers, all time</span><b>${stars(po.earnedStars)}</b></div>`
       + `<div class="cs-sumr"><span>Already paid out to sellers</span><b>${stars(po.paidStars)}</b></div>`
       + `<div class="cs-sumr"><span>Still owed to sellers</span><b>${stars(po.owedStars)} · ≈ ${usd(po.owedStars, r)}</b></div>`
+      + withdrawBlock(a.withdraw, r)
       + '<p class="cs-hint">Only the pack sales are yours. Every other Star in the bot was collected for an agent or a master (100%, no fee) and is paid to them in TON. When you withdraw Stars on Fragment, keep enough to cover what is still owed, and send that part as TON to the payout wallet below. The dollar amounts use $0.013 a Star.</p>';
   };
   const payoutAdmin = (x) => (!x ? '' : lab('Payouts to agents and masters (TON)')
