@@ -273,7 +273,8 @@ export class CopySocial {
     return { id, name: p.name, rank: this.#rank(id), headline: mm.headline, feed: mm.feed, platform: mm.platform, followers: this.#followerCount(id), since: mm.since, you: id === viewer,
       following: this.follows.has(key(viewer, id)), requested: this.requests.has(key(viewer, id)), fav: (this.favs.get(viewer) || new Set()).has(id),
       style: mm.style || '', symbols: mm.symbols || '', open: mm.open !== false, approval: !!mm.approval || act, activation: act, full: mm.maxFollowers > 0 && this.#followerCount(id) >= mm.maxFollowers,
-      rating: rt.avg, reviews: rt.count, rules: this.#publicRules(id), stats: this.ledger ? { days, ...this.ledger.card(id, days) } : null };
+      rating: rt.avg, reviews: rt.count, rules: this.#publicRules(id), stats: this.ledger ? { days, ...this.ledger.card(id, days) } : null,
+      curve: this.ledger ? this.ledger.curve(id, days, 24).map((x) => x.v) : [] };
   }
   // Masters to discover. sort: followers (default), rank (highest ninja belt first), profit, winrate, trust (most trusted first), rating, new. days: the window the figures cover (7, 30, 90). Filters: q (name, headline, symbols),
   // trust (low | medium | high), style, symbol, fav (only the viewer's starred masters), verified. Pages of 25.
