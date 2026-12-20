@@ -191,3 +191,21 @@ body.nav-off .cs-foot{bottom:0}
 /* trader page hero */
 .cs-hero{background:radial-gradient(120% 140% at 0 0,rgba(139,92,246,.32),transparent 60%),var(--card);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
 .cs-big.up{text-shadow:0 0 24px rgba(0,200,83,.25)}.cs-big.down{text-shadow:0 0 24px rgba(227,30,22,.25)}
+
+/* ======== v3: easier to find things ======== */
+/* bottom bar inside Copy trading: Home first, then the four sections */
+#tabs[data-page] button{flex:1 1 0;min-width:0;font-size:11px;line-height:1.15;white-space:nowrap}
+#tabs[data-page] button[data-pg=__exit]{flex:.8;color:var(--hint);border-right:1px solid var(--edge);border-radius:20px 8px 8px 20px;margin-right:2px}
+#tabs[data-page] button[data-pg=__exit] svg{opacity:.8}
+/* help button in the top bar */
+.cs-ico b{font:600 17px var(--head)}
+/* get started */
+.cs-start{margin:0 0 16px;padding:6px 16px 8px;border:1px solid rgba(139,92,246,.35);border-radius:20px;background:linear-gradient(180deg,rgba(139,92,246,.16),rgba(139,92,246,.04))}
+.cs-start-t{margin:10px 0 4px;font:600 13px var(--head);color:#C4B5FD}
+.cs-st2{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--edge)}
+.cs-st2:first-of-type{border-top:0}
+.cs-st2[data-go]{cursor:pointer}
+.cs-st2-n{flex:none;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--btn);color:#fff;font:700 14px var(--head)}
+.cs-st2-n .cs-i{width:16px;height:16px;stroke-width:2.6}
+.cs-st2.done .cs-st2-n{background:rgba(0,200,83,.2);color:var(--up)}
+.cs-st2.done .cs-tx b{color:var(--hint);font-weight:500}

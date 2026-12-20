@@ -90,7 +90,7 @@ const CopyTab = (() => {
   const unbindBack = () => { if (tg && tg.BackButton) { tg.BackButton.offClick(backH); tg.BackButton.hide(); } };
 
   // Primary nav = the bottom bar, the same PageNav Xtrader uses: Discover, Portfolio, Profile, Settings. Each section's own page is its submenu (cards for its pages).
-  const NAV = [['discover', 'scope', 'Discover'], ['portfolio', 'pulse', 'Portfolio'], ['me', 'id', 'Profile'], ['settings', 'bolt', 'Settings']];
+  const NAV = [['discover', 'scope', 'Discover'], ['portfolio', 'pulse', 'My copies'], ['me', 'id', 'Master'], ['settings', 'bolt', 'Settings']];
   const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm', 'p-symbols'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub', 'slots', 'agents', 'a-apply', 'a-desk', 'buy', 'pay', 'orders', 'payouts'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols', 'admin', 'admin-slots'] };
   const SEC_PRE = { portfolio: ['e-', 's-', 'x-'], me: ['m-'], settings: ['set-', 'help-', 'alert-', 'sym-', 'p-'] };
   const hit = (n, list) => list.some((x) => (x.endsWith('-') ? n.startsWith(x) : n === x));
@@ -98,7 +98,7 @@ const CopyTab = (() => {
   let navOn = false;
   function syncNav(name) {
     const sec = secOf(name);
-    if (!navOn) { PageNav.set(NAV.map(([k, ic, t]) => [k, t, IC[ic]]), sec, (k) => navTo(k)); navOn = true; } else PageNav.active(sec);
+    if (!navOn) { PageNav.set(NAV.map(([k, ic, t]) => [k, t, IC[ic]]), sec, (k) => navTo(k), { label: 'Home', go: () => { stopPoll(); unbindBack(); if (onExit) onExit(); } }); navOn = true; } else PageNav.active(sec);
   }
   // Open a section from the bar. Back goes up one level, and from a section's top page leaves to Home, as in Xtrader.
   function navTo(sec) {
@@ -106,11 +106,12 @@ const CopyTab = (() => {
     window.scrollTo(0, 0); render();
   }
 
-  const sentence = (t) => { t = String(t).toLowerCase().replace('ctrader', 'cTrader'); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const sentence = (t) => { t = String(t).toLowerCase().replace('ctrader', 'cTrader').replace(/ \u00b7 /g, ' \u203a '); return t.charAt(0).toUpperCase() + t.slice(1); };
   // a light tap on every button, row and choice (Telegram only)
   const hapticOn = (h) => { if (!h || h.dataset.hp) return; h.dataset.hp = '1'; h.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('button,[data-go],.cs-op,.cs-seg>div,.cs-chip') && tg && tg.HapticFeedback) { try { tg.HapticFeedback.selectionChanged(); } catch { /* not supported */ } } }); };
   function frame(o) {
-    const right = o.right || (o.step ? `<span class="cs-step">${o.step}</span>` : '');
+    const helpBtn = /^(set-help|help-)/.test(cur().name) ? '' : '<button type="button" class="cs-ico" data-go="set-help" aria-label="Help"><b>?</b></button>';
+    const right = o.right || (o.step ? `<span class="cs-step">${o.step}</span>` : helpBtn);
     return `<div class="cs"><div class="cs-top"><button class="cs-back" id="cback" aria-label="Back">${ico('back')}</button><span class="cs-sect">${sentence(o.sect || 'Copy trading')}</span><span class="cs-right">${right}</span></div>
       ${o.title ? `<h2 class="cs-t1">${o.title}</h2>` : ''}${o.sub ? `<p class="cs-t2">${o.sub}</p>` : ''}<p class="cs-msg" id="cmsg"${msg ? '' : ' style="display:none"'}>${esc(msg)}</p>
       <div class="cs-body" id="cbody">${o.body || ''}</div>${o.foot ? `<div class="cs-foot" id="cfoot">${o.foot}</div>` : ''}</div>`;
@@ -169,6 +170,12 @@ const CopyTab = (() => {
 
   // ================================================================ screens
   // ---------------------------------------------------------------- discover (the first screen; Portfolio, Profile and Settings are on the bottom bar)
+  // Get started: shown until cTrader is linked and one master is followed. The steps are a real sequence.
+  const startCard = (onDiscover) => {
+    const linked = !!me.ctLinked, n = fl().length; if (linked && n) return '';
+    const step = (i, done, title, sub, goTo) => `<div class="cs-st2${done ? ' done' : ''}"${goTo && !done ? ` data-go="${goTo}"` : ''}><span class="cs-st2-n">${done ? ico('check') : i}</span><span class="cs-tx"><b>${title}</b><span>${sub}</span></span>${goTo && !done ? ico('chev', 'cs-ch') : ''}</div>`;
+    return `<div class="cs-start"><p class="cs-start-t">Get started</p>${step(1, linked, 'Link your cTrader account', linked ? 'Linked' : 'So trades can be copied to you', 'set-acct')}${step(2, n > 0, 'Follow a master', n ? `Following ${n}` : 'Pick one below. You choose manual or auto-copy.', onDiscover ? '' : 'discover')}</div>`;
+  };
   // modern bits: a small area chart and an initials avatar (hue comes from the name)
   let sparkN = 0;
   const spark = (v, w = 120, h = 48) => {
@@ -206,6 +213,7 @@ const CopyTab = (() => {
           root.querySelectorAll('.cs-mc button[data-go], .cs-dt button[data-go]').forEach((b) => b.addEventListener('click', (e) => e.stopPropagation()));
         } };
     } };
+  { const d0 = S.discover.draw; S.discover.draw = (p, l) => { const o = d0(p, l); o.body = startCard(true) + o.body; o.title = 'Find a master'; return o; }; }
   S.filter = { draw() {
     return { sect: 'COPY TRADING · FILTER', title: 'Filter', sub: 'Narrow the list.',
       body: lab('Sort by') + seg('sort', SORTS, F.sort, { wrap: true }) + lab('Period') + seg('days', [[7, '7 days'], [30, '30 days'], [90, '90 days']], F.days, { wrap: true })
@@ -816,7 +824,7 @@ const CopyTab = (() => {
 
   // ---------------------------------------------------------------- Me
   // ---------------------------------------------------------------- Portfolio: money and positions. Card pair on top, then the tabs that moved here from Home and Profile.
-  S.portfolio = { draw() {
+  S.portfolio = { load: applyPendingKits, draw() {
     const f = fl(), nf = f.length, nOn = f.filter((x) => x.mode === 'auto').length, net = f.reduce((t, x) => t + (Number(x.net) || 0), 0), copied = f.reduce((t, x) => t + (Number(x.copied) || 0), 0);
     const linked = !!me.ctLinked, trade = me.ctScope === 'trading', bal = me.balance;
     const rib1 = !linked ? ['NOT LINKED', 'ro'] : trade ? ['TRADING', 'tr'] : ['READ-ONLY', 'ro'];
@@ -825,15 +833,16 @@ const CopyTab = (() => {
         <small class="cs-dt-l">BALANCE</small><div class="cs-big ${bal === null || bal === undefined ? 'mut' : ''}">${bal === null || bal === undefined ? '-' : balHidden() ? '\u2022\u2022\u2022\u2022\u2022\u2022' : Number(bal).toFixed(2)}</div><small class="cs-dt-s">${eng}</small></div></div>
       <div class="cs-dt"><i class="cs-dt-hole"></i><div class="cs-dt-in"><span class="cs-dt-rb ${nf ? 'tr' : 'ro'}">${nf ? `FOLLOWING ${nf}` : 'NO FOLLOWS'}</span>
         <small class="cs-dt-l">COPIED PROFIT</small><div class="cs-big ${copied ? (net >= 0 ? 'up' : 'down') : 'mut'}">${copied ? money(net) : '-'}<small>USD</small></div><small class="cs-dt-s">${copied} closed ${copied === 1 ? 'copy' : 'copies'}</small></div></div></div>`;
-    return { sect: 'COPY TRADING · PORTFOLIO', title: 'Portfolio', sub: 'Your money and your copies.',
-      body: tags + tagsOf((tg) => tg('ops', {}, 'pulse', 'Open copies', 'Copy offers and trades open now', me.pendingOffers ? String(me.pendingOffers) : '')      // the three doors are cards on chains, like Profile and Settings
-        + tg('follows', {}, 'users', 'Masters I copy', nf ? `${nf} following, ${nOn} on auto-copy` : 'Nobody yet')
-        + tg('ops-recent', {}, 'check', 'Copy history', 'What was copied, skipped or failed')) };
+    const fo = S.follows.draw();      // the list of masters I copy, with pause, manual / auto and Rules, right on this page
+    return { sect: 'COPY TRADING · MY COPIES', title: 'My copies', sub: 'Your balance, your masters and your trades.',
+      body: startCard() + tags + tagsOf((tg) => tg('ops', {}, 'pulse', 'Open trades', 'Copy offers and trades open now', me.pendingOffers ? String(me.pendingOffers) : '') + tg('ops-recent', {}, 'check', 'History', 'Copied, skipped or failed'))
+        + `<p class="cs-lab">Masters I copy</p>` + fo.body,
+      foot: fo.foot, wire(root) { fo.wire(root); } };
   } };
   S.me = { draw() {
-    const mm = me.master, req = mm ? mm.requests.length : 0, nf = fl().length;
-    return { sect: 'COPY TRADING · PROFILE', title: 'Profile', sub: 'Your setup.',
-      body: tagsOf((tile) => tile('m-hub', {}, 'flag', 'Master profile', mm ? `${mm.followers} follower${mm.followers === 1 ? '' : 's'}` : 'Let others copy you', req ? String(req) : '')        + tile('f-hub', {}, 'id', 'Follower profile', me.follower ? (nf ? `Following ${nf}` : 'Not following anyone yet') : 'Copy other masters') + (slotsOn() ? tile('slots', {}, 'bolt', 'Slots & agents', sl().agent ? `Agent desk, ${sl().agent.balance} to sell` : me.master ? `${slotBal()} slots left` : 'Authorized Agents') : '')) };
+    const o = S['m-hub'].draw();
+    if (!me.master && slotsOn()) o.body += tagsOf((tile) => tile('slots', {}, 'bolt', 'Slots & agents', sl().agent ? `Agent desk, ${sl().agent.balance} to sell` : 'Authorized Agents'));
+    return o;
   } };
   // Follower profile: the follower's own corner of the Profile. Masters I copy now lives in Portfolio.
   S['f-hub'] = { draw() {
@@ -1115,7 +1124,7 @@ const CopyTab = (() => {
   // ---------------------------------------------------------------- my master page
   S['m-hub'] = { draw() {
     const mm = me.master;
-    if (!mm) return { sect: 'COPY TRADING · PROFILE', title: 'Master profile', sub: 'Let others copy your trades.', body: note('Switch the master role on first. Others can then find and follow you.'), foot: btn('Switch on the master role', { id: 'mon' }),
+    if (!mm) return { sect: 'COPY TRADING · MASTER', title: 'Become a master', sub: 'Let others copy your trades.', body: note('Switch the master role on first. Others can then find and follow you.'), foot: btn('Switch on the master role', { id: 'mon' }),
       wire(root) { root.querySelector('#mon').onclick = async () => { if (await setRole('master', true, mfields(null))) render(); }; } };
     const ru = mm.rules || {};
     return { sect: 'COPY TRADING · MASTER PROFILE', title: 'Master profile', sub: mm.sharingPaused ? '<span class="down">Sharing is paused</span>' : `${mm.followers} follower${mm.followers === 1 ? '' : 's'}`,
