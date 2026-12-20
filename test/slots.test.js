@@ -20,9 +20,9 @@ function world({ enforced = true } = {}) {
   return { s, slots };
 }
 
-test('pack: 1 pack of $1,000 is 2,000 slots, so a slot costs the agent $0.50', () => {
+test('pack: 1 pack of 50,000 Stars is 2,000 slots, so a slot costs the agent 25 Stars', () => {
   const l = new SlotLedger();
-  assert.deepEqual([l.packSlots, l.packUsd, l.platformPrice], [2000, 1000, 0.5]);
+  assert.deepEqual([l.packSlots, l.packStars, l.platformPrice], [2000, 50000, 25]);
   assert.match(l.creditPack(10, { packs: 1 }).reason, /Approve/);                                      // only an approved agent gets slots
   assert.ok(l.approveAgent(10, 9, { name: 'Agent' }).ok); assert.equal(l.approveAgent(10, 9).already, true);
   assert.deepEqual([l.creditPack(10, { packs: 1 }).balance, l.creditPack(10, { packs: 2 }).balance], [2000, 6000]);
@@ -49,7 +49,7 @@ test('follow: with slots on, a follow waits for the master; Activate uses one sl
   s.notify = (id, text) => sent.push([id, text]);
   assert.equal(s.follow(2, 1).pending, true);                                                         // not following yet
   assert.deepEqual([s.me(2).following.length, s.requestsFor(1).length], [0, 1]);
-  assert.ok(sent.some(([id, t]) => id === 1 && /\$5 access fee/.test(t) && /you have 0/.test(t)));
+  assert.ok(sent.some(([id, t]) => id === 1 && /250 Stars access fee/.test(t) && /you have 0/.test(t)));
   assert.match(s.approve(1, 2).reason, /no slots left/);                                              // no slots: nothing happens
   assert.equal(s.me(2).following.length, 0);
   slots.approveAgent(10, 9); slots.creditPack(10, { slots: 2 }); slots.sell(10, 1, 2);
@@ -91,9 +91,9 @@ test('save and restore: balances, activations and the log survive; junk is dropp
   assert.deepEqual([c.agents.size, c.masters.size, c.activations.size, c.log.length], [0, 0, 0, 0]);
 });
 
-test('config: slots are on by default with the $1,000 pack; SLOTS_ENFORCED=0 turns them off', () => {
+test('config: slots are on by default with the 50,000 Star pack; SLOTS_ENFORCED=0 turns them off', () => {
   const c = loadConfig();
-  assert.deepEqual([c.slotsEnforced, c.slotPackUsd, c.slotPackSlots, c.slotMasterPrice, c.slotFollowerFee], [true, 1000, 2000, 2.5, 5]);
+  assert.deepEqual([c.slotsEnforced, c.slotPackStars, c.slotPackSlots, c.slotMasterStars, c.slotFollowerStars], [true, 50000, 2000, 125, 250]);
 });
 
 const TOKEN = '123456:TEST';
@@ -105,7 +105,7 @@ const login = (id, name, username) => {
 };
 
 test('routes: owner approves an agent and credits a pack, the agent sells to a master, the master activates a follower', async () => {
-  const cfg = { botToken: TOKEN, webappUrl: '', port: 0, dbPath: ':memory:', requireAuth: true, pollSeconds: 60, derivUrls: [], derivAppId: '1', adminIds: [9], slotsEnforced: true, slotPackUsd: 1000, slotPackSlots: 2000, slotMasterPrice: 2.5, slotFollowerFee: 5, supportUrl: 'https://t.me/xetagon_support' };
+  const cfg = { botToken: TOKEN, webappUrl: '', port: 0, dbPath: ':memory:', requireAuth: true, pollSeconds: 60, derivUrls: [], derivAppId: '1', adminIds: [9], slotsEnforced: true, slotPackStars: 1000, slotPackSlots: 2000, slotMasterStars: 2.5, slotFollowerStars: 5, paymentsEnabled: false, supportUrl: 'https://t.me/xetagon_support' };
   const sent = [];
   const app = createApp({ cfg, store: new Store(':memory:'), deriv: { close() {} }, bot: { send(id, text) { sent.push([id, text]); return Promise.resolve(); }, stop() {}, poll() {}, setMenuButton() { return Promise.resolve(); } }, log: quiet, background: false });
   const port = await app.start(0), base = `http://127.0.0.1:${port}`;
@@ -117,14 +117,14 @@ test('routes: owner approves an agent and credits a pack, the agent sells to a m
   try {
     // an ordinary person: no agent desk, and the support link is there to ask for approval
     const me0 = (await bob('/api/copy/me')).body.slots;
-    assert.deepEqual([me0.enforced, me0.agent, me0.admin, me0.followerFee, me0.platformPrice, me0.packSlots, me0.support], [true, null, false, 5, 0.5, 2000, 'https://t.me/xetagon_support']);
+    assert.deepEqual([me0.enforced, me0.agent, me0.admin, me0.followerStars, me0.platformPrice, me0.packSlots, me0.support], [true, null, false, 5, 0.5, 2000, 'https://t.me/xetagon_support']);
     // only the owner may approve and credit
     for (const p of ['/api/slots/admin/agent', '/api/slots/admin/pack', '/api/slots/admin/adjust']) assert.equal((await bob(p, { agent: 10 })).status, 403);
     assert.equal((await bob('/api/slots/admin')).status, 403);
     assert.equal((await agent('/api/slots/sell', { master: 1, qty: 1 })).body.error, 'Only an Authorized Agent can sell slots.');
     assert.equal((await owner('/api/slots/admin/pack', { agent: 10, packs: 1 })).status, 400);        // approve first
     assert.equal((await owner('/api/slots/admin/agent', { agent: 10 })).status, 200);
-    const credited = await owner('/api/slots/admin/pack', { agent: 10, packs: 1, note: 'paid $1,000' });
+    const credited = await owner('/api/slots/admin/pack', { agent: 10, packs: 1, note: 'paid 50,000 Stars' });
     assert.equal(credited.body.agents[0].balance, 2000); assert.equal(credited.body.bought, 2000);
     assert.ok(sent.some(([id, t]) => id === 10 && /2000 slots added/.test(t)));
     // the agent sells 3 slots to Mia, who has not switched the master role on yet
