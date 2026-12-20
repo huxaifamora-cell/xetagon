@@ -6,7 +6,7 @@ services:
     name: xetagon
     runtime: node
     plan: starter
-    buildCommand: npm install     # there are no dependencies, so this is instant
+    buildCommand: npm install     # installs the TON libraries used by automatic payouts
     startCommand: node server/app.js
     healthCheckPath: /healthz
     disk:

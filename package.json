@@ -4,10 +4,18 @@
   "description": "SORK trading concept: Telegram mini app bot with study guide, per-symbol SORK view and alerts for Deriv Volatility indices",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.13.0" },
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "start": "node server/app.js",
     "dev": "node --env-file=.env server/app.js",
-    "test": "node --test"
+    "test": "node --test",
+    "payout-wallet": "node scripts/payout-wallet.js"
+  },
+  "dependencies": {
+    "@ton/core": "0.63.1",
+    "@ton/crypto": "3.3.0",
+    "@ton/ton": "16.3.0"
   }
 }
