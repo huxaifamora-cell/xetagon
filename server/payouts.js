@@ -60,6 +60,7 @@ export class Payouts {
     this.lots = new Map();         // order id -> { id, user, stars, at, matureAt, kind }: earned and not paid yet
     this.credited = new Set();     // order ids already credited (an order is credited once)
     this.batches = [];             // payout batches, newest last: { id, at, status: sending|sent, seqno, rate, tries, items: [{ user, stars, nano, address, lots }], sentAt }
+    this.earned = 0;               // Stars credited to sellers, all time
     this.paid = new Map();         // user -> { stars, nano, count }
     this.alerted = new Map();      // alert key -> when (alerts are not repeated within 12 hours)
     this.nagged = new Map();       // user -> when they were last told to add a wallet
@@ -83,7 +84,7 @@ export class Payouts {
     if (this.credited.has(o.id)) return false;
     const at = o.paidAt || this.now();
     this.lots.set(o.id, { id: o.id, user: o.seller, stars: o.stars, at, matureAt: at + this.delayDays * 86400000, kind: o.kind });
-    this.credited.add(o.id); if (this.credited.size > PAYOUT_LIMITS.credited) this.credited = new Set([...this.credited].slice(-PAYOUT_LIMITS.credited));
+    this.earned += o.stars; this.credited.add(o.id); if (this.credited.size > PAYOUT_LIMITS.credited) this.credited = new Set([...this.credited].slice(-PAYOUT_LIMITS.credited));
     this.#changed();
     if (!this.activeWallet(o.seller) && !(this.wallets.get(o.seller) || {}).next && this.now() - (this.nagged.get(o.seller) || 0) > PAYOUT_LIMITS.noWalletNagMs) {
       this.nagged.set(o.seller, this.now());
@@ -222,7 +223,9 @@ export class Payouts {
     let ready = 0, waiting = 0, noWallet = new Set(); const t = this.now();
     for (const l of this.lots.values()) { if (l.matureAt <= t) ready += l.stars; else waiting += l.stars; if (!this.activeWallet(l.user)) noWallet.add(l.user); }
     const rate = this.status.rate || 0, est = (stars) => (rate > 0 ? Math.floor((stars * this.starUsd / rate) * 1e9).toString() : '');
-    return { enabled: this.enabled, network: this.network, address: this.status.address || '', balanceNano: this.status.balance == null ? '' : String(this.status.balance), rate, ready, waiting, readyNano: est(ready), waitingNano: est(waiting),
+    let paidStars = 0; for (const p of this.paid.values()) paidStars += p.stars;
+    let inBatches = 0; for (const b of this.batches) if (b.status === 'sending') for (const i of b.items) inBatches += i.stars;
+    return { enabled: this.enabled, network: this.network, starUsd: this.starUsd, earnedStars: this.earned, paidStars, owedStars: ready + waiting + inBatches, address: this.status.address || '', balanceNano: this.status.balance == null ? '' : String(this.status.balance), rate, ready, waiting, readyNano: est(ready), waitingNano: est(waiting),
       sellersWithoutWallet: noWallet.size, sending: this.batches.filter((b) => b.status === 'sending').length, sent24h: this.#sent24h(), dailyMaxStars: this.dailyMaxStars, minStars: this.minStars, delayDays: this.delayDays,
       lastRun: { at: this.status.at, note: this.status.note }, recent: this.batches.slice(-8).reverse().map((b) => ({ id: b.id, at: b.sentAt || b.at, status: b.status, sellers: b.items.length, stars: b.items.reduce((n, i) => n + i.stars, 0), nano: b.items.reduce((n, i) => n + BigInt(i.nano), 0n).toString(), tries: b.tries || 0 })) };
   }
@@ -230,7 +233,7 @@ export class Payouts {
   // ---- saving (Telegram backup file)
   exportState() {
     return { wallets: [...this.wallets].map(([user, w]) => ({ user, cur: w.cur, next: w.next })), lots: [...this.lots.values()], credited: [...this.credited].slice(-PAYOUT_LIMITS.credited), batches: this.batches,
-      paid: [...this.paid].map(([user, p]) => ({ user, ...p })) };
+      paid: [...this.paid].map(([user, p]) => ({ user, ...p })), earned: this.earned };
   }
   importState(s) {
     if (!s || typeof s !== 'object') return 0;
@@ -244,6 +247,8 @@ export class Payouts {
       this.batches.push({ id: b.id, at: num(b.at), status: b.status, seqno: num(b.seqno), rate: Number(b.rate) || 0, tries: num(b.tries), sentAt: num(b.sentAt), items }); n++;
     }
     for (const p of Array.isArray(s.paid) ? s.paid : []) if (Number.isInteger(p && p.user)) this.paid.set(p.user, { stars: num(p.stars), nano: /^\d+$/.test(String(p.nano)) ? String(p.nano) : '0', count: num(p.count) });
+    if (s.earned !== undefined) this.earned = num(s.earned);
+    else { this.earned = 0; for (const l of this.lots.values()) this.earned += l.stars; for (const p of this.paid.values()) this.earned += p.stars; for (const b of this.batches) if (b.status === 'sending') for (const i of b.items) this.earned += i.stars; }
     return n;
   }
 }

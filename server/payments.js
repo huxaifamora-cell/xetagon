@@ -27,6 +27,7 @@ export class Payments {
     this.on = !!enabled;
     this.orders = new Map();         // id -> order
     this.charges = new Set();        // Telegram charge ids already handled (a payment is never delivered twice)
+    this.revenue = { packStars: 0, packOrders: 0 };   // the platform's own income: Stars paid by agents for packs, counted for good (old orders are trimmed from the list, this total is not)
     this.strays = new Map();         // charge id -> { user, charge, stars, tries, next }: paid with no matching order and not refunded yet (settle() keeps trying)
     this.onChange = null;            // called after every saved change (the app schedules a backup)
   }
@@ -151,6 +152,7 @@ export class Payments {
   }
   #delivered(o) {
     try { this.onEarn && this.onEarn(o); } catch { /* the earnings ledger must never break a delivery */ }
+    if (o.kind === 'pack') { this.revenue.packStars += o.stars; this.revenue.packOrders++; }
     const s = this.#stars(o.stars);
     if (o.kind === 'pack') this.#tell(o.buyer, `Payment received: ${s}. ${o.qty * this.slots.packSlots} slots were added to your agent desk.`);
     else if (o.kind === 'slots') { this.#tell(o.buyer, `Payment received: ${s}. ${o.qty} slot${o.qty === 1 ? '' : 's'} added to your account.`); this.#tell(o.seller, `${this.#name(o.buyer)} bought ${o.qty} slot${o.qty === 1 ? '' : 's'} from you (${s}). The slots were sent.`); }
@@ -212,13 +214,13 @@ export class Payments {
     const row = (o) => ({ ...this.view(o), sellerName: o.seller ? this.#name(o.seller) : 'XETAGON' });
     const by = new Map(); let total = 0;
     for (const o of all) if (o.status === 'paid') { total += o.stars; if (o.seller) { const x = by.get(o.seller) || { id: o.seller, name: this.#name(o.seller), stars: 0, orders: 0 }; x.stars += o.stars; x.orders++; by.set(o.seller, x); } }
-    return { enabled: this.enabled, strays: this.strays.size, pending: c('pending'), expired: c('expired'), paid: c('paid'), refunded: c('refunded'), unfulfilled: c('unfulfilled'), totalStars: total,
+    return { enabled: this.enabled, strays: this.strays.size, pending: c('pending'), expired: c('expired'), paid: c('paid'), refunded: c('refunded'), unfulfilled: c('unfulfilled'), totalStars: total, revenue: { ...this.revenue },
       sellerStars: [...by.values()].sort((a, b) => b.stars - a.stars),
       attention: all.filter((o) => o.status === 'unfulfilled').map(row), recent: all.filter((o) => o.status !== 'unfulfilled').sort((a, b) => b.created - a.created).slice(0, 10).map(row) };
   }
 
   // ---- saving (Telegram backup file). Old USDT records in a backup have no Stars amount and are left out.
-  exportState() { return { orders: [...this.orders.values()].map(({ link, ...o }) => o), charges: [...this.charges].slice(-PAY_LIMITS.charges), strays: [...this.strays.values()] }; }
+  exportState() { return { orders: [...this.orders.values()].map(({ link, ...o }) => o), charges: [...this.charges].slice(-PAY_LIMITS.charges), strays: [...this.strays.values()], revenue: this.revenue }; }
   importState(s) {
     if (!s || typeof s !== 'object') return 0;
     let n = 0; const num = (v) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0; };
@@ -229,6 +231,9 @@ export class Payments {
     }
     for (const h of Array.isArray(s.charges) ? s.charges : []) if (typeof h === 'string' && h.length <= 120) this.charges.add(h);
     for (const x of Array.isArray(s.strays) ? s.strays : []) if (x && Number.isInteger(x.user) && typeof x.charge === 'string' && x.charge.length <= 120) this.strays.set(x.charge, { user: x.user, charge: x.charge, stars: num(x.stars), tries: num(x.tries), next: num(x.next) });
+    // The platform's income total is saved from now on; a backup from before that is counted from the pack orders it still remembers.
+    if (s.revenue && typeof s.revenue === 'object') this.revenue = { packStars: num(s.revenue.packStars), packOrders: num(s.revenue.packOrders) };
+    else { this.revenue = { packStars: 0, packOrders: 0 }; for (const o of this.orders.values()) if (o.kind === 'pack' && o.status === 'paid') { this.revenue.packStars += o.stars; this.revenue.packOrders++; } }
     return n;
   }
 }
