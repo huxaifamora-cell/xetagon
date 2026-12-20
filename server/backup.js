@@ -8,6 +8,7 @@ export class TelegramBackup {
   constructor(bot, chatId, log = console, delayMs = 5000) {
     this.bot = bot; this.chatId = chatId; this.log = log; this.delayMs = delayMs;
     this.timer = null; this.dirty = null; this.lastMsgId = null; this.saving = Promise.resolve();
+    this.failed = false;                                     // true when the last save did not reach Telegram (payouts check this before they send money)
   }
 
   // Returns the saved user rows, or [] when there is no backup yet.
@@ -37,7 +38,7 @@ export class TelegramBackup {
     const getUsers = this.dirty, getExtra = this.dirtyExtra;
     this.dirty = null;
     if (!getUsers) return this.saving;
-    this.saving = this.saving.then(() => this.#save(getUsers(), getExtra ? getExtra() : {})).catch((e) => this.log.warn('user backup failed:', e.message));
+    this.saving = this.saving.then(async () => { await this.#save(getUsers(), getExtra ? getExtra() : {}); this.failed = false; }).catch((e) => { this.failed = true; this.log.warn('user backup failed:', e.message); });
     return this.saving;
   }
 

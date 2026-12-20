@@ -24,6 +24,8 @@ import { SYMBOLS, norm } from './symbols.js';
 import { demoTradeTest, demoWatch } from './derivprobe.js';
 import { Bot } from './telegram.js';
 import { TelegramBackup } from './backup.js';
+import { Payouts } from './payouts.js';
+import { createChain, TonPrice } from './tonchain.js';
 import { CopyLedger } from './copyledger.js';
 import { Service, formatAlert, formatSniperAlert, isSmcAlert } from './service.js';
 const renderChart = () => null;
@@ -42,7 +44,7 @@ const sleep = (ms, signal) => new Promise((r) => { const t = setTimeout(r, ms); 
 
 const HELP = '<b>XETAGON bot</b>\nOpen the XETAGON terminal';
 
-export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, link, ctrader, social, engine, ctEngine, desk, guards, log = console, background = true, ledger, slots, payments } = {}) {
+export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, link, ctrader, social, engine, ctEngine, desk, guards, log = console, background = true, ledger, slots, payments, payouts } = {}) {
   store ||= new Store(cfg.dbPath);
   svc ||= new Service(store, undefined, log);
   svc.smcAlerts = false; svc.smcOnly = !!cfg.smcOnly; svc.smcParams = { swingLen: cfg.smcSwingLen || 3, internalLen: cfg.smcInternalLen || 2, earlySwingLen: cfg.smcEarlySwingLen };
@@ -71,6 +73,12 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (!payments.enabled) log.warn('Payments stay off: they need BOT_TOKEN and POLL_COMMANDS enabled (Telegram sends the payment messages to the bot)');
   }
   slots.autoPay = !!(payments && payments.enabled);        // followers pay with Stars in the app and are activated automatically
+  // Payouts (payouts.js): what an agent or a master earned (100% of the Stars collected for them) is paid out in TON by itself. The earnings ledger always runs;
+  // the sending needs PAYOUT_MNEMONIC and the Telegram backup (STATE_CHAT_ID), see initPayouts() below.
+  let persistState = async () => false;                    // set once the backup is wired (restoreUsers): saves and says whether it reached Telegram
+  payouts ||= new Payouts({ delayDays: cfg.payoutDelayDays ?? 7, minStars: cfg.payoutMinStars || 500, starUsd: cfg.starUsd || 0.013, dailyMaxStars: cfg.payoutDailyMaxStars || 500000, network: cfg.tonNetwork || 'mainnet',
+    persist: () => persistState(), notify: (id, text) => dm(id, text), notifyAdmins: (text) => (cfg.adminIds || []).forEach((id) => dm(id, text)), log });
+  if (payments) payments.onEarn = (o) => payouts.credit(o);
   engine ||= new CopyEngine({ social, link, ledger, mode: cfg.copyEngine || 'off', log,
     notify: async (id, text, kind) => {      // one place where every copy message leaves: the person's own chat, plus each extra group or channel that wants this kind
       if (!bot) return;
@@ -340,6 +348,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (path === '/api/ctrader/unlink' && req.method === 'POST') return json(res, 200, { ok: ctrader.unlink(user.id), note: 'Also remove the app in your cTrader ID settings.' });
     if (path.startsWith('/api/station/')) return stationApi(path, req, res, user, q);
     if (path.startsWith('/api/pay/')) return payApi(path, req, res, user);
+    if (path.startsWith('/api/payout/')) return payoutApi(path, req, res, user);
     if (path.startsWith('/api/slots/')) return slotsApi(path, req, res, user);
     if (path.startsWith('/api/copy/')) return copyApi(path, req, res, user);
     // ---- Link Deriv (test): start the login, list what Deriv returns, unlink. Balances only, nothing is saved across restarts.
@@ -531,8 +540,21 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
   const slotsInfo = (uid) => ({ enforced: slots.enforced, exempt: isAdmin(uid), followerStars: slots.followerStars, masterStars: slots.masterStars, platformPrice: slots.platformPrice, packStars: slots.packStars, packSlots: slots.packSlots, minBulkSlots: MIN_BULK_SLOTS,
     support: cfg.supportUrl || '', admin: isAdmin(uid), pay: payInfo(), agent: slots.agentView(uid) ? { ...slots.agentView(uid), recent: named(slots.agentView(uid).recent) } : null, master: slots.masterView(uid) });
   const named = (list) => list.map((e) => ({ ...e, fromName: e.from ? social.nameOf(e.from) : '', toName: e.to ? social.nameOf(e.to) : '' }));
-  const slotsAdmin = () => { const o = slots.overview(); return { ...o, agents: o.agents.map((a) => ({ ...a, name: a.name || social.nameOf(a.id) })), recent: named(o.recent), payments: payments ? payments.adminView() : null }; };
+  const slotsAdmin = () => { const o = slots.overview(); return { ...o, agents: o.agents.map((a) => ({ ...a, name: a.name || social.nameOf(a.id) })), recent: named(o.recent), payments: payments ? payments.adminView() : null, payouts: payouts.adminView() }; };
   // ---- payments: Telegram Stars orders and the owner's list of payments that need attention (payments.js)
+  // Earnings and the payout wallet. Anyone can look at their own; the owner sees the payout wallet and what is owed to everyone.
+  async function payoutApi(path, req, res, user) {
+    const bad = (m, c = 400) => json(res, c, { error: m });
+    if (path === '/api/payout/me' && req.method === 'GET') return json(res, 200, payouts.meView(user.id));
+    if (path === '/api/payout/wallet' && req.method === 'POST') {
+      const b = await readJson(req);
+      const r = b.clear === true ? payouts.clearWallet(user.id) : payouts.setWallet(user.id, String(b.address || ''));
+      return r.ok ? json(res, 200, payouts.meView(user.id)) : bad(r.reason);
+    }
+    if (path === '/api/payout/admin' && req.method === 'GET') return isAdmin(user.id) ? json(res, 200, payouts.adminView()) : bad('Not allowed.', 403);
+    return bad('Unknown request.', 404);
+  }
+
   async function payApi(path, req, res, user) {
     const get = req.method === 'GET', post = req.method === 'POST';
     const bad = (reason, code = 400) => json(res, code, { error: reason });
@@ -876,13 +898,17 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     log.info(`restored ${social.importState((backup.extra || {}).cs)} copy-trading profiles and ${engine.importState((backup.extra || {}).ce)} open copied trades and ${ctEngine.importState((backup.extra || {}).cc)} open cTrader copies from the Telegram backup`);
     log.info(`restored ${slots.importState((backup.extra || {}).sl)} slot records from the Telegram backup`);
     if (payments) log.info(`restored ${payments.importState((backup.extra || {}).pm)} payment records from the Telegram backup`);
+    log.info(`restored ${payouts.importState((backup.extra || {}).po)} payout records from the Telegram backup`);
+    if (cfg.payoutBackfill && payments) log.info(`payout backfill: credited ${payouts.backfill([...payments.orders.values()])} earlier sales`);
     // dl = the linked Deriv logins, ENCRYPTED with DERIV_LINK_KEY. Without that key the file is useless to anyone. With linking off, the saved ones are carried over untouched.
-    const extra = () => ({ xp: store.exportXp(), ranks: store.exportRanks(), bf: store.exportBalanceFloors(), pa: store.exportPriceAlerts(), sf: store.exportSniper(), tg: store.exportGuards(), dl: link.enabled ? link.exportLinks() : ((backup.extra || {}).dl || {}), cs: social.exportState(), sl: slots.exportState(), pm: payments ? payments.exportState() : ((backup.extra || {}).pm || {}), cl: ledger.exportState(), ce: engine.exportState(), cc: ctEngine.exportState(), ct: ctrader.enabled ? ctrader.exportLinks() : ((backup.extra || {}).ct || {}) });
+    const extra = () => ({ xp: store.exportXp(), ranks: store.exportRanks(), bf: store.exportBalanceFloors(), pa: store.exportPriceAlerts(), sf: store.exportSniper(), tg: store.exportGuards(), dl: link.enabled ? link.exportLinks() : ((backup.extra || {}).dl || {}), cs: social.exportState(), sl: slots.exportState(), pm: payments ? payments.exportState() : ((backup.extra || {}).pm || {}), po: payouts.exportState(), cl: ledger.exportState(), ce: engine.exportState(), cc: ctEngine.exportState(), ct: ctrader.enabled ? ctrader.exportLinks() : ((backup.extra || {}).ct || {}) });
     store.onUsersChanged = () => backup.schedule(() => store.exportUsers(), extra);
     link.onChange = () => { backup.schedule(() => store.exportUsers(), extra); resync(); };
     social.onChange = () => { backup.schedule(() => store.exportUsers(), extra); resync(); };
     slots.onChange = () => backup.schedule(() => store.exportUsers(), extra);
     if (payments) payments.onChange = () => backup.schedule(() => store.exportUsers(), extra);
+    payouts.onChange = () => backup.schedule(() => store.exportUsers(), extra);
+    persistState = async () => { backup.schedule(() => store.exportUsers(), extra); await backup.flush(); return !backup.failed; };
     engine.onChange = () => backup.schedule(() => store.exportUsers(), extra);
     ledger.onChange = () => backup.schedule(() => store.exportUsers(), extra);
     ctEngine.onChange = () => backup.schedule(() => store.exportUsers(), extra);
@@ -995,15 +1021,37 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     }
   }
 
+  // Switches the TON sending on when everything it needs is there, and says why not otherwise (the owner page shows the reason). Earnings are recorded either way.
+  async function initPayouts() {
+    const off = (why) => { payouts.status.note = `Sending is off: ${why}`; log.warn(`payouts: sending is off: ${why}`); };
+    if (!cfg.payoutMnemonic) return off('PAYOUT_MNEMONIC is not set. Earnings are recorded and will be paid once it is.');
+    if (!backup) return off('STATE_CHAT_ID is not set. The saved state is what keeps a payout from being sent twice.');
+    try {
+      const chain = await createChain({ mnemonic: cfg.payoutMnemonic, version: cfg.payoutWallet, endpoint: cfg.tonEndpoint, apiKey: cfg.tonApiKey, network: cfg.tonNetwork });
+      payouts.chain = chain; payouts.price = new TonPrice({ fixed: cfg.tonUsdFixed }); payouts.status.address = chain.address(); payouts.status.note = 'Has not run yet.';
+      log.info(`payouts on: pay from ${chain.address()} (${cfg.payoutWallet}, ${cfg.tonNetwork}), ${cfg.payoutDelayDays ?? 7} day delay, minimum ${cfg.payoutMinStars} Stars`);
+    } catch (e) { off(e.message); }
+  }
+  // Every hour: confirm the last batch, then pay everyone who is due (payouts.js run).
+  async function payoutLoop() {
+    await sleep(20000, abort.signal);
+    while (!abort.signal.aborted) {
+      try { await payouts.run(); } catch (e) { log.warn('payout run failed:', e.message); }
+      await sleep((cfg.payoutCheckMinutes || 60) * 60000, abort.signal);
+    }
+  }
+
   async function start(port = cfg.port) {
     await new Promise((r) => server.listen(port, '0.0.0.0', r));
     if (!background) return server.address().port;
     await restoreUsers();
+    await initPayouts();
     engine.start(); ctEngine.start(); guards.start(); stn.start();
     sharedSymbols().then((l) => l && log.info(`cTrader symbol list ready: ${l.length} symbols (shared, no linking needed)`));    // read once now, so the first person to open the list does not wait                           // after the backup is read, so open copies and trail guards are known
     keepAlive();
     tasks.push(feedLoop());
     if (payments && payments.enabled) { log.info('payments on: Telegram Stars, inside the bot'); tasks.push(payLoop()); }
+    tasks.push(payoutLoop());
     if (smc && smc.pinned.size) tasks.push(pinSmc());
     if (bot) {
       if (cfg.webappUrl) bot.setMenuButton(cfg.webappUrl).catch((e) => log.warn('could not set the menu button:', e.message));

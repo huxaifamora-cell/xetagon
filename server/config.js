@@ -42,6 +42,19 @@ export function loadConfig() {
     // Payments are automatic and need no setup beyond the bot token: Telegram Stars are charged inside Telegram and the slots are delivered the moment Telegram confirms the payment.
     // PAYMENTS=0 switches them off.
     paymentsEnabled: e.PAYMENTS !== '0',
+    // Automatic TON payouts to agents and masters (payouts.js). Switched on by PAYOUT_MNEMONIC, the 24 words of a wallet made for payouts only.
+    payoutMnemonic: (e.PAYOUT_MNEMONIC || '').trim().split(/\s+/).filter(Boolean).join(' '),
+    payoutWallet: e.PAYOUT_WALLET === 'v4r2' ? 'v4r2' : 'v5r1',
+    tonNetwork: e.TON_NETWORK === 'testnet' ? 'testnet' : 'mainnet',
+    tonEndpoint: (e.TON_ENDPOINT || '').trim(),
+    tonApiKey: (e.TON_API_KEY || '').trim(),
+    tonUsdFixed: Number(e.TON_USD_PRICE) > 0 ? Number(e.TON_USD_PRICE) : 0,                      // optional fixed price; empty = read it live from two sources
+    starUsd: pos(e.STAR_USD, 0.013),                                                              // what Telegram pays you for one Star
+    payoutDelayDays: Number.isFinite(Number(e.PAYOUT_DELAY_DAYS)) && e.PAYOUT_DELAY_DAYS !== undefined && e.PAYOUT_DELAY_DAYS !== '' ? Math.max(0, Math.floor(Number(e.PAYOUT_DELAY_DAYS))) : 7,
+    payoutMinStars: Math.max(1, Math.floor(pos(e.PAYOUT_MIN_STARS, 500))),
+    payoutDailyMaxStars: Math.max(1, Math.floor(pos(e.PAYOUT_DAILY_MAX_STARS, 500000))),
+    payoutCheckMinutes: Math.max(5, Math.floor(pos(e.PAYOUT_CHECK_MINUTES, 60))),
+    payoutBackfill: e.PAYOUT_BACKFILL === '1',
     payOrderMinutes: Math.max(5, Math.floor(pos(e.PAY_ORDER_MINUTES, 30))),
     // Where people go to ask for Authorized Agent approval: SUPPORT_URL (a t.me or https link), or SUPPORT_USERNAME (a Telegram username), else your Telegram group link.
     supportUrl: /^https:\/\/[^\s"'<>]+$/.test((e.SUPPORT_URL || '').trim()) ? (e.SUPPORT_URL || '').trim() : /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(supportUser) ? `https://t.me/${supportUser}` : (e.TELEGRAM_GROUP_URL || e.BARRACKS_GROUP_URL || '').trim(),

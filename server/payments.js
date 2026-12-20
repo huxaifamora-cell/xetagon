@@ -150,6 +150,7 @@ export class Payments {
     this.#changed(); return { ok: r.ok };
   }
   #delivered(o) {
+    try { this.onEarn && this.onEarn(o); } catch { /* the earnings ledger must never break a delivery */ }
     const s = this.#stars(o.stars);
     if (o.kind === 'pack') this.#tell(o.buyer, `Payment received: ${s}. ${o.qty * this.slots.packSlots} slots were added to your agent desk.`);
     else if (o.kind === 'slots') { this.#tell(o.buyer, `Payment received: ${s}. ${o.qty} slot${o.qty === 1 ? '' : 's'} added to your account.`); this.#tell(o.seller, `${this.#name(o.buyer)} bought ${o.qty} slot${o.qty === 1 ? '' : 's'} from you (${s}). The slots were sent.`); }
