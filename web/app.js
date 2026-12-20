@@ -60,7 +60,7 @@ const PageNav = (() => {
       h = { pick };
       if (!bar) { bar = document.createElement('nav'); bar.id = 'subnav'; bar.setAttribute('aria-label', 'Sections'); bar.addEventListener('click', (e) => { const b = e.target.closest('button[data-pg]'); if (b && h) h.pick(b.dataset.pg); }); }
       if (!bar.isConnected) host.parentNode.insertBefore(bar, host);
-      draw(items, active);
+      draw(items, active); if (items.length > 5) bar.dataset.many = '1'; else delete bar.dataset.many;
     },
     active(k) { if (bar) bar.querySelectorAll('[data-pg]').forEach(b => b.classList.toggle('on', b.dataset.pg === k)); },
     click(k) { if (h) h.pick(k); },
