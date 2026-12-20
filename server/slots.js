@@ -25,6 +25,7 @@ export class SlotLedger {
     this.activations = new Map(); // "follower>master" -> { follower, master, at }: access in force (removed when the follower unfollows)
     this.log = [];                // newest last: { at, kind, from, to, qty, by, note }
     this.onChange = null;         // called after every saved change (the app schedules a backup)
+    this.autoPay = false;         // true when payments run in the app: followers pay on-chain and are activated automatically
   }
   #changed() { try { this.onChange && this.onChange(); } catch { /* saving must never break a request */ } }
   #add(e) { this.log.push({ at: this.now(), ...e }); if (this.log.length > SLOT_LIMITS.log) this.log.splice(0, this.log.length - SLOT_LIMITS.log); }

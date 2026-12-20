@@ -39,6 +39,15 @@ export function loadConfig() {
     slotPackSlots: Math.floor(pos(e.SLOT_PACK_SLOTS, 2000)),
     slotMasterPrice: pos(e.SLOT_MASTER_PRICE, 2.5),
     slotFollowerFee: pos(e.SLOT_FOLLOWER_FEE, 5),
+    // Payments inside the platform: USDT on TON, wallet to wallet, no central account (server/payments.js). They switch on when PLATFORM_TON_ADDRESS is set (and slots are on).
+    // Agents pay the platform wallet for a pack; masters pay the agent's own wallet; followers pay the master's own wallet. The platform only READS the chain to see that a payment arrived.
+    payAddress: (e.PLATFORM_TON_ADDRESS || '').trim(),
+    tonNetwork: e.TON_NETWORK === 'testnet' ? 'testnet' : 'mainnet',
+    tonApiKey: (e.TON_API_KEY || '').trim(),
+    tonUsdtMaster: (e.TON_USDT_MASTER || '').trim(),          // mainnet: the real USDT is used when this is empty. On testnet set the test jetton you are using.
+    payPollSeconds: Math.max(5, Math.floor(pos(e.PAY_POLL_SECONDS, 15))),
+    payOrderMinutes: Math.max(5, Math.floor(pos(e.PAY_ORDER_MINUTES, 30))),
+    payLateHours: Math.max(1, Math.floor(pos(e.PAY_LATE_HOURS, 24))),
     // Where people go to ask for Authorized Agent approval: SUPPORT_URL (a t.me or https link), or SUPPORT_USERNAME (a Telegram username), else your Telegram group link.
     supportUrl: /^https:\/\/[^\s"'<>]+$/.test((e.SUPPORT_URL || '').trim()) ? (e.SUPPORT_URL || '').trim() : /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(supportUser) ? `https://t.me/${supportUser}` : (e.TELEGRAM_GROUP_URL || e.BARRACKS_GROUP_URL || '').trim(),
     // Social pages shown as icons under the Telegram tags on the Community page (full https addresses). A link left empty is not shown.
