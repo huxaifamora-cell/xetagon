@@ -41,6 +41,18 @@ test('gift: adds to an agent\'s balance only, is logged as a gift, and needs an 
   assert.equal(l.log[l.log.length - 1].kind, 'gift');
 });
 
+test('gift to a master: adds to the master balance only, is logged as a gift, and needs the master role', () => {
+  let on = false;
+  const l = new SlotLedger({ isMaster: () => on });
+  assert.equal(l.giftMaster(1, 5, 9).ok, false);                              // master role is off
+  on = true;
+  assert.equal(l.giftMaster(1, 40, 9, 'launch').balance, 40);
+  const v = l.masterView(1); assert.deepEqual([v.balance, v.bought, v.used], [40, 0, 0]);
+  for (const bad of [0, -1, 1.5, 'x', undefined]) assert.equal(l.giftMaster(1, bad, 9).ok, false);
+  assert.equal(l.giftMaster(0.5, 5, 9).ok, false);
+  assert.equal(l.log[l.log.length - 1].kind, 'gift');
+});
+
 test('agent sells slots to a master; the agent cannot sell more than they hold, or to someone who is not a master', () => {
   const { slots } = world();
   slots.approveAgent(10, 9); slots.creditPack(10, { slots: 100 });
@@ -193,5 +205,17 @@ test('gift: the owner gives an agent slots for free, even while payments are on;
     assert.ok(r.body.recent.some((e) => e.kind === 'gift' && e.qty === 50));
     assert.equal(app.payments.revenue.packStars, 0);                                                      // not a sale
     assert.ok(sent.some(([id, text]) => id === 10 && /gifted/.test(text)));
+    // the same for a master: owner only, the person must have the master role on, works while payments are on, logged as a gift
+    const master = as(1, 'Mia');
+    assert.equal((await bob('/api/slots/admin/gift-master', { master: 1, slots: 5 })).status, 403);
+    assert.equal((await owner('/api/slots/admin/gift-master', { master: 1, slots: 5 })).status, 400);       // Mia is not a master yet
+    await master('/api/copy/role', { role: 'master', headline: 'gold' });
+    for (const bad of [0, -3, 1.5, 'x', undefined]) assert.equal((await owner('/api/slots/admin/gift-master', { master: 1, slots: bad })).status, 400);
+    assert.equal((await owner('/api/slots/admin/gift-master', { slots: 5 })).status, 400);                    // no id
+    const g = await owner('/api/slots/admin/gift-master', { master: 1, slots: 30, note: 'welcome' });
+    assert.equal(g.status, 200);
+    assert.equal(g.body.masters.find((x) => x.id === 1).balance, 30);
+    assert.ok(g.body.recent.some((e) => e.kind === 'gift' && e.qty === 30 && e.to === 1));
+    assert.equal(app.payments.revenue.packStars, 0);                                                          // still not a sale
   } finally { await app.stop(); }
 });
