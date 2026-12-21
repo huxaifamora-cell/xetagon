@@ -42,7 +42,7 @@ const CopyTab = (() => {
   const loadMe = async () => { me = await api('/api/copy/me'); };
   const share = (url, name) => {
     if (!url) return flash('Sharing needs the app link to be set up by the owner.');
-    const text = `Copy ${name} on Xetagon`;
+    const text = `Copy ${name} on Black Jeff`;
     if (tg && tg.openTelegramLink) tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
     else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => flash('Link copied.'), () => flash(url));
     else flash(url);
@@ -1081,6 +1081,7 @@ const CopyTab = (() => {
         + row('Exits', 'Stop loss, take profit, trailing', '', { go: 'sym-exits', p, chev: true }),
       foot: btn('Save', { id: 'psave' }) + lnk('Reset to normal rules', 'preset'),
       wire(root) {
+        root.querySelector('#ggift').onclick = () => { const n = val('gslots'); if (!(n >= 1)) return flash('Enter the number of slots to gift.'); ask(`Gift ${cnt(n)} slot${n === 1 ? '' : 's'} to this agent for free?`, () => go2('/api/slots/admin/gift', { slots: n }, 'Slots gifted.')); };
         root.querySelector('#psave').onclick = async () => { if (await savePref(p.s, collect(root))) { msg = 'Saved.'; popTo('sym-prefs'); } };
         root.querySelector('#preset').onclick = async () => { if (await savePref(p.s, null)) { msg = 'Back to your normal rules.'; popTo('sym-prefs'); } };
         // keep what was typed here when moving on to Exits
@@ -1302,7 +1303,8 @@ const CopyTab = (() => {
     else if (e.kind === 'adjust') t = `${q > 0 ? '+' : ''}${q} slots, correction${who ? '' : ' for ' + n(e.toName)}`;
     else if (e.kind === 'sale') t = who ? (e.from === who ? `Sold ${q} to ${n(e.toName)}` : `Bought ${q} from ${n(e.fromName)}`) : `${n(e.fromName)} sold ${q} to ${n(e.toName)}`;
     else if (e.kind === 'activate') t = who ? (e.from === who ? `Activated ${n(e.toName)}` : `Activated by ${n(e.fromName)}`) : `${n(e.fromName)} activated ${n(e.toName)}`;
-    else if (e.kind === 'prices') t = 'Prices changed';
+    else if (e.kind === 'gift') t = who ? `+${q} slots, a gift from the platform` : `+${q} slots gifted to ${n(e.toName)}`;
+      else if (e.kind === 'prices') t = 'Prices changed';
     else if (e.kind === 'agent') t = `${who ? 'You were' : n(e.toName) + ' was'} ${e.note === 'removed' ? 'removed as an agent' : 'approved as an Authorized Agent'}`;
     else t = esc(e.kind);
     return row(t, when(e.at) + (e.note && e.kind !== 'agent' ? ' · ' + esc(e.note) : ''));
@@ -1525,7 +1527,7 @@ const CopyTab = (() => {
         + lab('Agents') + '<p class="cs-hint">Tap an agent to fill the id below.</p>' + (agents ? acard(agents) : '<p class="cs-hint">No agents yet.</p>')
         + lab('Agent') + `<input class="cs-in" id="aid" type="number" inputmode="numeric" placeholder="Agent Telegram id" value="${esc(lastAid)}">`
         + '<div class="cs-two"><button class="cs-btn" id="aok">Approve agent</button><button class="cs-btn ghost" id="arm">Remove agent</button></div>'
-        + pricesAdmin(a)
+        + lab('Gift slots') + '<p class="cs-hint">Give the agent above slots for free. It works while payments are on and shows as a gift in the history, not as a sale.</p>' + `<div class="cs-add"><input class="cs-in" id="gslots" type="number" inputmode="numeric" min="1" step="1" placeholder="Number of slots" aria-label="Number of slots to gift"><button type="button" class="cs-btn sm" id="ggift">Gift slots</button></div>` + pricesAdmin(a)
         + platformAdmin(a)
         + payoutAdmin(a.payouts)
         + (a.payments && a.payments.enabled ? '<p class="cs-hint">Slots are added automatically when an agent pays for a pack (2,000 slots or more at a time). Nothing is added or corrected by hand.</p>'
