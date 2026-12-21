@@ -443,7 +443,7 @@ const Station = (() => {
         <label class="st-f"><span>Trailing take profit %<small>closes the trade when the price falls x% from its best, once the trigger below is reached</small></span><input id="tkTtp" type="number" inputmode="decimal" step="1" min="1" value="${tk.ttp ?? ''}" placeholder="none"></label>
         <label class="st-f"><span>TTP trigger ($)<small>profit in $, e.g. 10. Needed for a trailing take profit</small></span><input id="tkTtpAt" type="number" inputmode="decimal" step="any" min="0" value="${tk.ttpAt ?? ''}" placeholder="required"></label>
         <p class="small">Kept by the server and watched every few seconds, even with the app closed. Market orders only: a limit / stop order has no trade yet.</p></div>
-      <p class="small" id="tkInfo"></p><button class="btn st-send" id="tkSend"></button><p class="small">Trades from here carry the label <span class="px">bjeff-station</span> in cTrader.</p></div>`;
+      <p class="small" id="tkInfo"></p><button class="btn st-send" id="tkSend"></button><p class="small">Trades from here carry the label <span class="px">xetagon-station</span> in cTrader.</p></div>`;
     const g = (id) => document.getElementById(id);
     const refresh = () => {
       const lots = num(g('tkLots').value) ?? 0, units = lots * d.unitsPerLot; g('tkUnits').textContent = `${Number(units.toPrecision(6))} units`;

@@ -42,7 +42,7 @@ const CopyTab = (() => {
   const loadMe = async () => { me = await api('/api/copy/me'); };
   const share = (url, name) => {
     if (!url) return flash('Sharing needs the app link to be set up by the owner.');
-    const text = `Copy ${name} on Black Jeff`;
+    const text = `Copy ${name} on Xetagon`;
     if (tg && tg.openTelegramLink) tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
     else if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => flash('Link copied.'), () => flash(url));
     else flash(url);
