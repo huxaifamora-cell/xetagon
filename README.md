@@ -32,6 +32,10 @@ Things to know:
 - Payments need the bot to receive its updates, so keep `POLL_COMMANDS` on and run only one copy of the bot. Without `BOT_TOKEN` (or with `PAYMENTS=0`) payments are off.
 - Stars are received by your bot, not by agents or masters, and a bot cannot pay Stars out to people. So what each seller earned is kept in a ledger and paid out in TON, automatically (next section).
 
+### Setting the prices
+
+The owner sets the three prices on the owner page (Copy, Slots, Agents & slots, Slot prices): what an agent pays you for a pack, what a master pays an agent for one slot, and what a follower pays a master for access. Saving applies at once to new orders; an order that is already open keeps the price it was made with. The page shows what an agent and a master earn on each slot at those prices, and warns if either would lose money. Prices saved there are kept with the Telegram backup and replace the starting values from `SLOT_PACK_STARS`, `SLOT_MASTER_STARS` and `SLOT_FOLLOWER_STARS`, which only matter until the first save. The pack size (`SLOT_PACK_SLOTS`, never below 2,000) is still set in Render.
+
 ### Automatic TON payouts to agents and masters
 
 Sellers get 100% of what was collected for them, no platform fee: an agent earns the Stars of every slots order, a master earns the Stars of every follower's access fee. A pack bought from the platform earns nobody anything.
