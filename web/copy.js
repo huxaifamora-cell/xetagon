@@ -679,10 +679,16 @@ const CopyTab = (() => {
   const fromTag = (name) => `<small class="st-from">from <b>${name ? esc(name) : 'a master trader'}</b></small>`;
   // Gauge data of an open copy, joined from the person's own cTrader positions (the copy carries the position id). null while the position is not readable yet.
   const gdata = (c, pos) => (pos && pos.entry !== null && pos.entry !== undefined ? { id: c.key, symbol: c.symbol, side: String(c.type).toUpperCase(), lots: pos.lots, entry: pos.entry, price: pos.price, sl: pos.sl, tp: pos.tp, pnl: pos.pnl, digits: pos.digits } : null);
-  const gcard = (c, g, sel, still) => `<div class="st-gc ${sideCls(c.type)}${sel ? ' sel' : ''}" data-ck="${esc(c.key)}" role="button" tabindex="0">${Gauge.gauge(g, 'pos', 0, 0, still)}
-    <b>${esc(c.symbol)}</b><em class="st-bot st-copy">COPY</em><small>${esc(c.type)} ${g.lots}</small><span class="st-pl ${pc(g.pnl)}">${g.pnl === null ? '-' : mny(g.pnl)}</span>${fromTag(c.masterName)}</div>`;
-  const gdet = (c, g, still) => `<div class="st-det"><div class="st-ph"><b>${esc(c.symbol)}</b><em class="st-side ${sideCls(c.type)}">${esc(c.type)} ${g.lots}</em><em class="st-bot st-copy">COPY</em><span class="st-pl ${pc(g.pnl)}">${g.pnl === null ? '-' : mny(g.pnl)}</span></div>
-    <div class="st-from small">Copied from <b>${c.masterName ? esc(c.masterName) : 'a master trader'}</b>${c.reversed ? ' (reversed)' : ''}</div>${Gauge.gauge(g, 'pos', 1, 0, still)}
+  // Same bar as Xtrader Trades: stop loss at one end, take profit at the other, a tick at the entry and a dot at the live price.
+  const rBar = (o) => { const a = Number(o.sl), b = Number(o.tp), pr = Number(o.price), en = Number(o.entry);
+    if (!(a > 0) || !(b > 0) || !(pr > 0)) return '<div class="rbar none" aria-hidden="true"><small>No stop loss or take profit set</small></div>';
+    const lo = Math.min(a, b), sp = Math.abs(a - b) || 1, at = (v) => Math.max(0, Math.min(100, ((v - lo) / sp) * 100)), slLow = a < b;
+    return `<div class="rbar ${slLow ? 'slLow' : 'tpLow'}" data-lo="${lo}" data-sp="${sp}" aria-hidden="true"><span class="rb-trk"></span><em class="rb-l">${slLow ? 'SL' : 'TP'}</em><em class="rb-r">${slLow ? 'TP' : 'SL'}</em>${en > 0 ? `<u class="rb-e" style="left:${at(en)}%"></u>` : ''}<u class="rb-n ${o.pnl >= 0 ? 'up' : 'down'}" data-rn style="left:${at(pr)}%"></u></div>`; };
+  const hBar = (o, mx) => `<div class="hbar" aria-hidden="true"><i class="${Number(o.pnl) >= 0 ? 'up' : 'down'}" style="width:${Math.max(4, Math.round((Math.abs(Number(o.pnl) || 0) / (mx || 1)) * 100))}%"></i></div>`;
+  const gcard = (c, g, sel, still) => `<div class="st-gc ${sideCls(c.type)}${sel ? ' sel' : ''}" data-ck="${esc(c.key)}" role="button" tabindex="0">${rBar(g)}
+    <b>${esc(c.symbol)}</b><em class="st-bot st-copy">Copy</em><small>${esc(c.type)} ${g.lots}</small><span class="st-pl ${pc(g.pnl)}">${g.pnl === null ? '-' : mny(g.pnl)}</span>${fromTag(c.masterName)}</div>`;
+  const gdet = (c, g, still) => `<div class="st-det"><div class="st-ph"><b>${esc(c.symbol)}</b><em class="st-side ${sideCls(c.type)}">${esc(c.type)} ${g.lots}</em><em class="st-bot st-copy">Copy</em><span class="st-pl ${pc(g.pnl)}">${g.pnl === null ? '-' : mny(g.pnl)}</span></div>
+    <div class="st-from small">Copied from <b>${c.masterName ? esc(c.masterName) : 'a master trader'}</b>${c.reversed ? ' (reversed)' : ''}</div>${rBar(g)}
     <div class="st-pr small">entry <span class="px">${fxp(g.entry, g.digits)}</span> &rarr; now <span class="px">${fxp(g.price, g.digits)}</span> &middot; SL <span class="px">${g.sl ? fxp(g.sl, g.digits) : 'none'}</span> &middot; TP <span class="px">${g.tp ? fxp(g.tp, g.digits) : 'none'}</span></div>
     <p class="cs-hint">${esc(c.account)} account${lagTxt(c.lagMs)}${c.state === 'close_failed' ? ' &middot; <span class="down">could not close yet, retrying</span>' : ''}</p>${c.note ? `<div class="cs-quote">&ldquo;${esc(c.note)}&rdquo;</div>` : ''}
     <div class="row"><button class="btn sm danger" data-close="${esc(c.key)}">Close now</button></div></div>`;
@@ -709,8 +715,8 @@ const CopyTab = (() => {
           if (sel && !open.some((c) => c.key === sel)) sel = null;
           const total = withG.some((x) => x.g.pnl !== null) ? withG.reduce((t, x) => t + (Number(x.g.pnl) || 0), 0) : null;
           body.innerHTML = offers.map((o) => `<div class="cs-mc gold"><div class="cs-hd"><span class="cs-ring"><b>${o.secondsLeft}s</b></span><span class="cs-tx"><b>${esc(o.masterName)}</b><span>${esc(o.type)} ${esc(o.symbol)} &middot; volume ${o.volume / 100}</span></span></div><div class="cs-two"><button class="cs-btn" data-copy="${esc(o.id)}">${ico('check')}Copy</button><button class="cs-btn ghost" data-skip="${esc(o.id)}">Skip</button></div></div>`).join('')
-            + (open.length ? `<div class="st-sec"><b>OPEN COPIES <span>${open.length}</span></b>${total === null ? '' : `<em class="${pc(total)}">${mny(total)}</em>`}</div>` : '')
-            + (withG.length ? '<p class="small st-key">needle = live price &middot; left end = stop loss &middot; right end = take profit &middot; white tick = entry &middot; tap a gauge</p>' + gridOf(withG, sel, still) : '')
+            + (open.length ? `<div class="st-sec"><b>Open copies <span>${open.length}</span></b>${total === null ? '' : `<em class="${pc(total)}">${mny(total)}</em>`}</div>` : '')
+            + (withG.length ? '<p class="small st-key">Bar: stop loss at one end, take profit at the other &middot; white tick = entry &middot; dot = live price &middot; tap a copy</p>' + gridOf(withG, sel, still) : '')
             + noGauge.map((c) => `<div class="cs-mc"><div class="cs-trade"><span class="cs-side ${sideCls(c.type) || 'b'}">${esc(c.type)}</span><b>${esc(c.symbol)}</b>${c.reversed ? '<small>reversed</small>' : ''}</div>
               <p class="cs-hint">${esc(c.masterName)} &middot; volume ${c.volume / 100} &middot; ${esc(c.account)}${lagTxt(c.lagMs)}${c.state === 'close_failed' ? ' &middot; <span class="down">could not close yet, retrying</span>' : ''}</p>
               ${c.note ? `<div class="cs-quote">&ldquo;${esc(c.note)}&rdquo;</div>` : ''}<button class="cs-btn ghost" data-close="${esc(c.key)}">Close now</button></div>`).join('')
@@ -744,7 +750,7 @@ const CopyTab = (() => {
   S['ops-recent'] = { load: () => api('/api/copy/activity'), draw(p, a) {
     const rec = a ? a.recent : [], done = rec.filter((r) => r.state === 'closed'), other = rec.filter((r) => r.state !== 'closed'), mx = Math.max(1, ...done.map((r) => Math.abs(Number(r.profit) || 0)));
     const card = (r) => { const g = { symbol: r.symbol, pnl: r.profit === null || r.profit === undefined ? 0 : Number(r.profit) };
-      return `<div class="st-gc ${sideCls(r.type)}" data-kind="his">${Gauge.gauge(g, 'his', 0, mx, true)}<b>${esc(r.symbol)}</b><em class="st-bot st-copy">COPY</em>${r.type ? `<small>${esc(r.type)}${r.volume ? ' ' + r.volume / 100 : ''}</small>` : ''}
+      return `<div class="st-gc ${sideCls(r.type)}" data-kind="his">${hBar(g, mx)}<b>${esc(r.symbol)}</b><em class="st-bot st-copy">Copy</em>${r.type ? `<small>${esc(r.type)}${r.volume ? ' ' + r.volume / 100 : ''}</small>` : ''}
         <span class="st-pl ${pc(r.profit)}">${r.profit === null || r.profit === undefined ? 'closed' : mny(r.profit)}</span>${fromTag(r.masterName)}<small>${esc(r.account)} account${lagTxt(r.lagMs)}</small></div>`; };
     const total = done.some((r) => r.profit !== null && r.profit !== undefined) ? done.reduce((t, r) => t + (Number(r.profit) || 0), 0) : null;
     return { sect: 'COPY TRADING · LIVE', title: 'Copy history', sub: 'Copied, skipped or failed.',
@@ -1249,12 +1255,18 @@ const CopyTab = (() => {
   } };
 
   // ---------------------------------------------------------------- admin (owner only)
+  const acard = (inner) => (inner ? `<div class="cs-card">${inner}</div>` : '');
+  const stats = (arr) => `<div class="adm-stats">${arr.map(([v, l]) => `<div class="adm-stat"><b>${v}</b><small>${l}</small></div>`).join('')}</div>`;
   S.admin = { load: () => api('/api/copy/admin'), draw(p, a) {
-    if (!a) return { sect: 'COPY TRADING · ADMIN', title: 'Admin', body: '<p class="cs-empty">Not available.</p>' };
-    const side = (n, v) => row(n, `${esc(v.mode)}, watching ${v.watchers.length} master${v.watchers.length === 1 ? '' : 's'} (${v.watchers.map((w) => `${esc(w.name)} ${w.connected ? 'connected' : 'NOT connected'}, ${w.open} open`).join('; ') || 'none'}), ${v.open.length} open cop${v.open.length === 1 ? 'y' : 'ies'}, ${v.pendingOffers} offer(s) waiting`);
+    if (!a) return { sect: 'COPY TRADING · ADMIN', title: 'Copy engine', body: '<p class="cs-empty">Not available.</p>' };
+    const eng = (name, v) => `<div class="adm-eng"><div class="adm-eh"><b>${name}</b><span class="adm-mode">${esc(v.mode)}</span></div>
+      <div class="adm-nums"><span><b>${v.open.length}</b>Open copies</span><span><b>${v.pendingOffers}</b>Offers waiting</span><span><b>${v.watchers.length}</b>Masters watched</span></div>
+      ${v.watchers.map((w) => `<div class="adm-w"><i class="${w.connected ? 'ok' : 'bad'}"></i><span>${esc(w.name)}</span><small>${w.connected ? 'Connected' : 'Not connected'} &middot; ${w.open} open</small></div>`).join('') || '<p class="cs-hint">No masters are being watched.</p>'}</div>`;
     const errs = [...a.ctrader.errors, ...a.deriv.errors].sort((x, y) => y.at - x.at).slice(0, 8);
-    return { sect: 'COPY TRADING · ADMIN', title: 'Admin', sub: `${a.masters} master${a.masters === 1 ? '' : 's'}, ${a.followers} follower${a.followers === 1 ? '' : 's'}, ${a.follows} follow${a.follows === 1 ? '' : 's'} (${a.pausedFollows} paused). Avg lag ${a.avgLagMs === null ? 'unknown' : sec(a.avgLagMs)}.`,
-      body: side('cTrader', a.ctrader) + lab('Recent problems') + (errs.length ? errs.map((e) => row(`${new Date(e.at).toLocaleTimeString()} ${esc(e.symbol || '')}`, esc(e.reason || ''))).join('') : '<p class="cs-hint">None.</p>'),
+    return { sect: 'COPY TRADING · ADMIN', title: 'Copy engine', sub: 'Owner only. Live status of the engine.',
+      body: stats([[a.masters, 'Masters'], [a.followers, 'Followers'], [a.follows, 'Follows'], [a.pausedFollows, 'Paused follows'], [a.avgLagMs === null ? '-' : sec(a.avgLagMs), 'Average lag']])
+        + lab('Engine') + eng('cTrader', a.ctrader)
+        + lab('Recent problems') + (errs.length ? acard(errs.map((e) => row(`${new Date(e.at).toLocaleTimeString()} ${esc(e.symbol || '')}`, esc(e.reason || ''))).join('')) : '<p class="cs-hint">No problems.</p>'),
       foot: btn('Refresh', { id: 'admr', cls: 'ghost' }), wire(root) { root.querySelector('#admr').onclick = () => render(); } };
   } };
 
@@ -1464,7 +1476,7 @@ const CopyTab = (() => {
       + inp('pmaster', p.masterStars, 'A master pays an agent for one slot')
       + inp('pfollow', p.followerStars, 'A follower pays a master for access')
       + btn('Save prices', { id: 'psave' })
-      + `<p class="cs-hint">At these prices an agent buys a slot for ${fmt(cost)} and sells it for ${p.masterStars}, so ${am >= 0 ? 'earns ' + fmt(am) : 'LOSES ' + fmt(-am)} on each. A master uses one slot for each follower and earns ${p.followerStars}, so ${mm >= 0 ? 'keeps ' + fmt(mm) : 'LOSES ' + fmt(-mm)} on each. New orders use the new prices at once; payments already open keep the price they started with. Prices you set here are kept (they replace the starting values in Render).</p>`;
+      + `<p class="cs-hint">At these prices an agent buys a slot for ${fmt(cost)} and sells it for ${p.masterStars}, so ${am >= 0 ? 'earns ' + fmt(am) : 'loses ' + fmt(-am)} on each. A master uses one slot for each follower and earns ${p.followerStars}, so ${mm >= 0 ? 'keeps ' + fmt(mm) : 'loses ' + fmt(-mm)} on each. New orders use the new prices at once; payments already open keep the price they started with. Prices you set here are kept (they replace the starting values in Render).</p>`;
   };
   // The platform's own income: what agents paid for packs. Everything else collected belongs to the sellers and is paid out in TON.
   const usd = (st, r) => `$${(Number(st || 0) * (r || 0.013)).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
@@ -1501,16 +1513,16 @@ const CopyTab = (() => {
     + `<div class="cs-sumr"><span>Sent in the last 24 hours</span><b>${cnt(x.sent24h)} / ${cnt(x.dailyMaxStars)} ⭐</b></div>`
     + (x.sellersWithoutWallet ? `<div class="cs-sumr"><span>Sellers with no wallet yet</span><b>${x.sellersWithoutWallet}</b></div>` : '')
     + `<p class="cs-hint">Last check: ${x.lastRun && x.lastRun.at ? esc(new Date(x.lastRun.at).toLocaleString()) : 'not yet'}${x.lastRun && x.lastRun.note ? ' · ' + esc(x.lastRun.note) : ''}. Sellers are paid by themselves every hour, 100% of what was collected for them. Your only job: now and then withdraw Stars to TON on Fragment and send the TON to the wallet above. You get a message here when it runs low.</p>`
-    + x.recent.map((b) => row(`${b.sellers} seller${b.sellers === 1 ? '' : 's'} · ${stars(b.stars)} · ${tonf(b.nano)}`, `${b.status === 'sent' ? 'Sent' : 'Sending'} · ${when(b.at)}`)).join(''));
+    + acard(x.recent.map((b) => row(`${b.sellers} seller${b.sellers === 1 ? '' : 's'} · ${stars(b.stars)} · ${tonf(b.nano)}`, `${b.status === 'sent' ? 'Sent' : 'Sending'} · ${when(b.at)}`)).join('')));
   S['admin-slots'] = { load: () => api('/api/slots/admin').catch(() => null), draw(p, a) {
-    if (!a) return { sect: 'COPY TRADING · ADMIN', title: 'Agents & slots', body: '<p class="cs-empty">Not available.</p>' };
+    if (!a) return { sect: 'COPY TRADING · ADMIN', title: 'Agents and slots', body: '<p class="cs-empty">Not available.</p>' };
     const agents = a.agents.map((x) => `<div class="cs-r cs-go" data-aid="${x.id}"><span class="cs-tx"><b>${esc(x.name || 'Agent')}${x.username ? ' @' + esc(x.username) : ''}${x.active ? '' : ' (removed)'}</b><span>id ${x.id} · ${x.balance} left · added ${x.bought} (${x.packs} pack${x.packs === 1 ? '' : 's'}) · sold ${x.sold}</span></span></div>`).join('');
-    return { sect: 'COPY TRADING · ADMIN', title: 'Agents & slots', sub: a.enforced ? 'Slots are on: followers need a master to activate them.' : 'Slots are switched off (SLOTS_ENFORCED=0).',
-      body: row('Slots with agents', String(a.inAgents)) + row('Slots with masters', String(a.inMasters)) + row('Slots used so far', String(a.used)) + row('Followers with access now', String(a.activeAccess))
-        + (a.payments ? lab('Payments (Telegram Stars)') + row('Stars collected', cnt(a.payments.totalStars)) + row('Waiting / paid / refunded', `${a.payments.pending + a.payments.expired} / ${a.payments.paid} / ${a.payments.refunded}`)
-            + (a.payments.sellerStars.length ? lab('Collected for agents and masters') + a.payments.sellerStars.map((x) => row(esc(x.name), `${stars(x.stars)} · ${x.orders} order${x.orders === 1 ? '' : 's'}`)).join('') + '<p class="cs-hint">Telegram Stars are received by the bot, which cannot pay them out. This list only shows what was collected for each person.</p>' : '')
-            + (a.payments.attention.length ? lab('Being refunded automatically') + a.payments.attention.map((o) => `<div class="cs-r"><span class="cs-tx"><b>${esc(o.buyerName)} to ${esc(o.sellerName)}, ${stars(o.stars)}</b><span>${esc(o.note)} The refund is tried again by itself${o.retries ? ' (' + o.retries + ' so far)' : ''}.</span></span></div>`).join('') : '') : '')
-        + lab('Agents (tap one to fill the id)') + (agents || '<p class="cs-hint">No agents yet.</p>')
+    return { sect: 'COPY TRADING · ADMIN', title: 'Agents and slots', sub: a.enforced ? 'Slots are on: followers need a master to activate them.' : 'Slots are switched off (SLOTS_ENFORCED=0).',
+      body: stats([[cnt(a.inAgents), 'Slots with agents'], [cnt(a.inMasters), 'Slots with masters'], [cnt(a.used), 'Slots used so far'], [cnt(a.activeAccess), 'Followers with access']])
+        + (a.payments ? lab('Payments (Telegram Stars)') + stats([[stars(a.payments.totalStars), 'Stars collected'], [cnt(a.payments.pending + a.payments.expired), 'Waiting'], [cnt(a.payments.paid), 'Paid'], [cnt(a.payments.refunded), 'Refunded']])
+            + (a.payments.sellerStars.length ? lab('Collected for agents and masters') + acard(a.payments.sellerStars.map((x) => row(esc(x.name), `${stars(x.stars)} · ${x.orders} order${x.orders === 1 ? '' : 's'}`)).join('')) + '<p class="cs-hint">Telegram Stars are received by the bot, which cannot pay them out. This list only shows what was collected for each person.</p>' : '')
+            + (a.payments.attention.length ? lab('Being refunded automatically') + acard(a.payments.attention.map((o) => `<div class="cs-r"><span class="cs-tx"><b>${esc(o.buyerName)} to ${esc(o.sellerName)}, ${stars(o.stars)}</b><span>${esc(o.note)} The refund is tried again by itself${o.retries ? ' (' + o.retries + ' so far)' : ''}.</span></span></div>`).join('')) : '') : '')
+        + lab('Agents') + '<p class="cs-hint">Tap an agent to fill the id below.</p>' + (agents ? acard(agents) : '<p class="cs-hint">No agents yet.</p>')
         + lab('Agent') + `<input class="cs-in" id="aid" type="number" inputmode="numeric" placeholder="Agent Telegram id" value="${esc(lastAid)}">`
         + '<div class="cs-two"><button class="cs-btn" id="aok">Approve agent</button><button class="cs-btn ghost" id="arm">Remove agent</button></div>'
         + pricesAdmin(a)
@@ -1520,7 +1532,7 @@ const CopyTab = (() => {
           : lab('Add slots after a pack payment') + `<div class="cs-add"><input class="cs-in" id="apacks" type="number" inputmode="numeric" min="1" step="1" value="1"><button class="cs-btn sm" id="apack">Add packs</button></div><p class="cs-hint">1 pack = ${stars(a.packStars || 50000)} = ${cnt(a.packSlots || 2000)} slots.</p>`
             + '<div class="cs-add"><input class="cs-in" id="aslots" type="number" inputmode="numeric" min="1" step="1" placeholder="Exact slots"><button class="cs-btn ghost sm" id="aexact">Add slots</button></div>'
             + '<div class="cs-add"><input class="cs-in" id="adelta" type="number" inputmode="numeric" step="1" placeholder="Correction, e.g. -50"><button class="cs-btn ghost sm" id="afix">Correct</button></div>')
-        + lab('Recent') + (a.recent.length ? a.recent.map((e) => evRow(e, 0)).join('') : '<p class="cs-hint">Nothing yet.</p>'),
+        + lab('Recent') + (a.recent.length ? acard(a.recent.map((e) => evRow(e, 0)).join('')) : '<p class="cs-hint">Nothing yet.</p>'),
       wire(root) {
         const aid = () => Number(root.querySelector('#aid').value), val = (i) => Number(root.querySelector('#' + i).value);
         const go2 = async (path, body, done) => { if (!Number.isInteger(aid()) || aid() <= 0) return flash('Enter the agent Telegram id first.'); lastAid = String(aid()); if (await call(path, { agent: aid(), ...body })) { msg = done; await refresh(); } };
