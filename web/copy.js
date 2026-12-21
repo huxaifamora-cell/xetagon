@@ -1081,7 +1081,6 @@ const CopyTab = (() => {
         + row('Exits', 'Stop loss, take profit, trailing', '', { go: 'sym-exits', p, chev: true }),
       foot: btn('Save', { id: 'psave' }) + lnk('Reset to normal rules', 'preset'),
       wire(root) {
-        root.querySelector('#ggift').onclick = () => { const n = val('gslots'); if (!(n >= 1)) return flash('Enter the number of slots to gift.'); ask(`Gift ${cnt(n)} slot${n === 1 ? '' : 's'} to this agent for free?`, () => go2('/api/slots/admin/gift', { slots: n }, 'Slots gifted.')); };
         root.querySelector('#psave').onclick = async () => { if (await savePref(p.s, collect(root))) { msg = 'Saved.'; popTo('sym-prefs'); } };
         root.querySelector('#preset').onclick = async () => { if (await savePref(p.s, null)) { msg = 'Back to your normal rules.'; popTo('sym-prefs'); } };
         // keep what was typed here when moving on to Exits
@@ -1547,6 +1546,7 @@ const CopyTab = (() => {
   } };
   S['admin-slots'] = { load: () => api('/api/slots/admin').catch(() => null), draw(p, a) {
     if (!a) return { sect: 'COPY TRADING · ADMIN', title: 'Agents and slots', body: '<p class="cs-empty">Not available.</p>' };
+    const masters = (a.masters || []).map((x) => `<div class="cs-r cs-go" data-mid="${x.id}"><span class="cs-tx"><b>${esc(x.name || 'Master')}</b><span>id ${x.id} · ${cnt(x.balance)} left · ${x.active} active follower${x.active === 1 ? '' : 's'}</span></span></div>`).join('');
     const agents = a.agents.map((x) => `<div class="cs-r cs-go" data-aid="${x.id}"><span class="cs-tx"><b>${esc(x.name || 'Agent')}${x.username ? ' @' + esc(x.username) : ''}${x.active ? '' : ' (removed)'}</b><span>id ${x.id} · ${x.balance} left · added ${x.bought} (${x.packs} pack${x.packs === 1 ? '' : 's'}) · sold ${x.sold}</span></span></div>`).join('');
     return { sect: 'COPY TRADING · ADMIN', title: 'Agents and slots', sub: a.enforced ? 'Slots are on: followers need a master to activate them.' : 'Slots are switched off (SLOTS_ENFORCED=0).',
       body: stats([[cnt(a.inAgents), 'Slots with agents'], [cnt(a.inMasters), 'Slots with masters'], [cnt(a.used), 'Slots used so far'], [cnt(a.activeAccess), 'Followers with access']])
@@ -1556,7 +1556,7 @@ const CopyTab = (() => {
         + lab('Agents') + '<p class="cs-hint">Tap an agent to fill the id below.</p>' + (agents ? acard(agents) : '<p class="cs-hint">No agents yet.</p>')
         + lab('Agent') + `<input class="cs-in" id="aid" type="number" inputmode="numeric" placeholder="Agent Telegram id" value="${esc(lastAid)}">`
         + '<div class="cs-two"><button class="cs-btn" id="aok">Approve agent</button><button class="cs-btn ghost" id="arm">Remove agent</button></div>'
-        + lab('Gift slots') + '<p class="cs-hint">Give the agent above slots for free. It works while payments are on and shows as a gift in the history, not as a sale.</p>' + `<div class="cs-add"><input class="cs-in" id="gslots" type="number" inputmode="numeric" min="1" step="1" placeholder="Number of slots" aria-label="Number of slots to gift"><button type="button" class="cs-btn sm" id="ggift">Gift slots</button></div>` + pricesAdmin(a)
+        + lab('Gift slots to an agent') + '<p class="cs-hint">Give the agent above slots for free. It works while payments are on and shows as a gift in the history, not as a sale.</p>' + `<div class="cs-add"><input class="cs-in" id="gslots" type="number" inputmode="numeric" min="1" step="1" placeholder="Number of slots" aria-label="Number of slots to gift"><button type="button" class="cs-btn sm" id="ggift">Gift slots</button></div>` + lab('Gift slots to a master') + '<p class="cs-hint">Give a master slots for free, the same way. Tap a master to fill the id.</p>' + (masters ? acard(masters) : '<p class="cs-hint">No masters yet.</p>') + `<div class="cs-add"><input class="cs-in" id="gmid" type="number" inputmode="numeric" placeholder="Master Telegram id" aria-label="Master Telegram id"></div><div class="cs-add"><input class="cs-in" id="gmslots" type="number" inputmode="numeric" min="1" step="1" placeholder="Number of slots" aria-label="Number of slots to gift to the master"><button type="button" class="cs-btn sm" id="gmgift">Gift slots</button></div>` + pricesAdmin(a)
         + platformAdmin(a)
         + payoutAdmin(a.payouts)
         + (a.payments && a.payments.enabled ? '<p class="cs-hint">Slots are added automatically when an agent pays for a pack (2,000 slots or more at a time). Nothing is added or corrected by hand.</p>'
@@ -1570,6 +1570,14 @@ const CopyTab = (() => {
         root.querySelectorAll('[data-aid]').forEach((r) => r.onclick = () => { root.querySelector('#aid').value = r.dataset.aid; });
         root.querySelector('#aok').onclick = () => go2('/api/slots/admin/agent', { active: true }, 'Agent approved.');
         root.querySelector('#arm').onclick = () => ask('Remove this agent? Their slots stay, but they cannot sell.', () => go2('/api/slots/admin/agent', { active: false }, 'Agent removed.'));
+        root.querySelectorAll('[data-mid]').forEach((r) => r.onclick = () => { root.querySelector('#gmid').value = r.dataset.mid; });
+        root.querySelector('#ggift').onclick = () => { const n = val('gslots'); if (!(n >= 1)) return flash('Enter the number of slots to gift.'); ask(`Gift ${cnt(n)} slot${n === 1 ? '' : 's'} to this agent for free?`, () => go2('/api/slots/admin/gift', { slots: n }, 'Slots gifted.')); };
+        root.querySelector('#gmgift').onclick = () => {
+          const m = Number(root.querySelector('#gmid').value), n = val('gmslots');
+          if (!Number.isInteger(m) || m <= 0) return flash('Enter the master Telegram id first.');
+          if (!(n >= 1)) return flash('Enter the number of slots to gift.');
+          ask(`Gift ${cnt(n)} slot${n === 1 ? '' : 's'} to this master for free?`, async () => { if (await call('/api/slots/admin/gift-master', { master: m, slots: n })) { msg = 'Slots gifted to the master.'; await refresh(); } });
+        };
         root.querySelector('#psave').onclick = async () => {
           const v = (id) => Number(root.querySelector('#' + id).value);
           if (await call('/api/slots/admin/prices', { packStars: v('ppack'), masterStars: v('pmaster'), followerStars: v('pfollow') })) { msg = 'Prices saved. New orders use them now.'; await refresh(); }
