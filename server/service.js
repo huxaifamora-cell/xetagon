@@ -40,7 +40,7 @@ export function statusOf(a) {
     case 'qml_invalid': return `QML invalidated`;
     case 'qml_mitigated': return `Mitigated QML (${sd} setup)`;
     case 'qml_unmitigated': return `Unmitigated QML (${sd} setup)`;
-    case 'bjeff_valid': return `Bjeff zone active (${sd} setup)`;
+    case 'bjeff_valid': return `Xetagon zone active (${sd} setup)`;
     case 'kl_entry': case 'qml_entry': case 'adv_entry': return `Entry confirmation${p.conf ? ': ' + p.conf : ''} (${sd})`;
     default: return String(a.title || '').replace(/^[A-Z]+:\s*/, '');
   }
@@ -53,7 +53,7 @@ export function statusOf(a) {
 // The type is the kind of alert: VALID H1 RECLAMATION, M5 RECLAMATION ENTRY, KEY LEVEL, QML, BJEFF ZONE or 50% KEYLEVEL POI (structure and order flow alerts
 // keep their own names). The button under the message is added by the caller and is not part of this text.
 const KIND_TYPE = { reclamation: 'VALID H1 RECLAMATION', rcl_entry: 'M5 RECLAMATION ENTRY', kl_unmitigated: 'KEY LEVEL', kl_forming: 'KEY LEVEL', kl_mitigated: 'KEY LEVEL', qml_forming: 'QML', qml_invalid: 'QML', qml_mitigated: 'QML', qml_unmitigated: 'QML', kl_entry: 'KEY LEVEL', kl_invalid: 'KEY LEVEL',
-  qml_valid: 'QML', qml_entry: 'QML', bjeff_valid: 'BJEFF ZONE', adv_entry: '50% KEYLEVEL POI',
+  qml_valid: 'QML', qml_entry: 'QML', bjeff_valid: 'XETAGON ZONE', adv_entry: '50% KEYLEVEL POI',
   bos: 'BREAK OF STRUCTURE', choch: 'CHANGE OF STRUCTURE' };      // bos / choch / invalidated(ORDER FLOW) come from Sniper Mode flows
 const INVALID_KINDS = new Set(['kl_invalid', 'invalidated', 'qml_invalid', 'inducement_invalid']);
 export const isSmcAlert = (a) => !!(a && ((a.payload && a.payload.src === 'smc') || String(a.key || '').includes('|smc|')));

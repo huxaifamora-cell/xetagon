@@ -14,7 +14,7 @@ import { EXEC, nameOf } from './ctraderlink.js';
 import { trendbarToCandle } from './ctraderdata.js';
 import { COPY_LABEL } from './ctradercopy.js';
 
-export const STATION_LABEL = 'bjeff-station';
+export const STATION_LABEL = 'xetagon-station';
 const SCALE = 100000;                                                     // prices in spot events are integers of 1/100000
 const PERIOD = { m1: 1, m5: 5, m15: 7, m30: 8, h1: 9, h4: 10, d1: 12 };   // ProtoOATrendbarPeriod
 const IVL = { m1: 60, m5: 300, m15: 900, m30: 1800, h1: 3600, h4: 14400, d1: 86400 };

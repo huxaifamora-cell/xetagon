@@ -1028,15 +1028,15 @@ export function evaluate(h4Live, h1Live, m5, p = defaultParams, digits = 3, opts
       state.adv = adv;
       overlays.push({ type: 'box', lo: adv.half[0], hi: adv.half[1], t0: mp ? mp.t : act.t0, label: '50% POI', tone: 'adv' });
       for (const z of adv.zones) {
-        overlays.push({ type: 'box', lo: z.lo, hi: z.hi, t0: z.t0, label: 'bjeff zone', tone: 'adv2' });
+        overlays.push({ type: 'box', lo: z.lo, hi: z.hi, t0: z.t0, label: 'Xetagon zone', tone: 'adv2' });
         if (z.active_t) {
-          events.push(ev('ADV', 'bjeff_valid', act.dir, z.active_t, M5, 'ADV: bjeff zone is active',
+          events.push(ev('ADV', 'bjeff_valid', act.dir, z.active_t, M5, 'ADV: Xetagon zone is active',
             `M5 key level ${f(z.lo)} to ${f(z.hi)} inside the 50% of the H1 key level. A body candle closed inside it. Wait for any confirmation entry.`, `bj-${act.t_valid}-${z.t}`, { sub: act.type, lo: z.lo, hi: z.hi, t0: z.t0 }));
         }
       }
       for (const sg of adv.signals) {
-        events.push(ev('ADV', 'adv_entry', act.dir, sg.t + M5, M5, `ADV: ${side(act.dir)} confirmation in the bjeff zone (${nice(sg.type, act.dir)})`,
-          `${cap(nice(sg.type, act.dir))} after a body closed inside the bjeff zone. SL slightly outside the POI, TP by your risk reward ratio.`, `bj-${act.t_valid}-${sg.t}-${sg.type}`, { sub: act.type, conf: nice(sg.type, act.dir), lo: adv.half[0], hi: adv.half[1], t0: mp ? mp.t : act.t0 }));
+        events.push(ev('ADV', 'adv_entry', act.dir, sg.t + M5, M5, `ADV: ${side(act.dir)} confirmation in the Xetagon zone (${nice(sg.type, act.dir)})`,
+          `${cap(nice(sg.type, act.dir))} after a body closed inside the Xetagon zone. SL slightly outside the POI, TP by your risk reward ratio.`, `bj-${act.t_valid}-${sg.t}-${sg.type}`, { sub: act.type, conf: nice(sg.type, act.dir), lo: adv.half[0], hi: adv.half[1], t0: mp ? mp.t : act.t0 }));
       }
     }
   }
