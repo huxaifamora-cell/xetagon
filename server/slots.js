@@ -100,9 +100,10 @@ export class SlotLedger {
   // The owner credits an agent after the agent paid for a pack: packs (whole packs) or slots (an exact number).
   creditPack(id, { packs, slots, by, note = '' } = {}) {
     const a = this.agents.get(id); if (!a || !a.active) return fail('Approve that person as an Authorized Agent first.');
-    const n = slots !== undefined && slots !== null && slots !== '' ? qtyOf(slots) : qtyOf(packs) * this.packSlots;
+    const hasSlots = slots !== undefined && slots !== null && slots !== '', hasPacks = packs !== undefined && packs !== null && packs !== '';
+    const n = hasSlots ? qtyOf(slots) : qtyOf(packs) * this.packSlots;
     if (!Number.isInteger(n) || n < 1 || n > SLOT_LIMITS.qtyMax) return fail(`Enter a number of packs or slots between 1 and ${SLOT_LIMITS.qtyMax}.`);
-    a.balance += n; a.bought += n; if (!(slots !== undefined && slots !== null && slots !== '')) a.packs += qtyOf(packs);
+    a.balance += n; a.bought += n; if (hasPacks) a.packs += qtyOf(packs);
     this.#add({ kind: 'pack', to: id, qty: n, by, note: clean(note, SLOT_LIMITS.note) }); this.#changed();
     return { ok: true, balance: a.balance, credited: n };
   }

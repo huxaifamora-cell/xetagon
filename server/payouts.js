@@ -67,6 +67,7 @@ export class Payouts {
     this.status = { at: 0, note: 'Has not run yet.', balance: null, rate: 0, address: '' };
     this.onChange = null;
     this.running = false;
+    this.paused = false;           // set by the owner (owner page): nothing new is sent; a batch already sent is still confirmed
   }
   #changed() { try { this.onChange && this.onChange(); } catch { /* saving must never break a request */ } }
   #tell(id, text) { try { if (id) this.notify(id, text); } catch { /* a message must never break a request */ } }
@@ -157,6 +158,7 @@ export class Payouts {
       if (await this.#landed(b)) { this.#markSent(b); await this.persist(); } else { b.at = this.now(); this.#changed(); return { ok: true, note: 'Sent the last batch again, waiting for it to land.' }; }
     }
     if (this.batches.some((x) => x.status === 'sending')) return { ok: true, note: 'Waiting for the last batch to land.' };
+    if (this.paused) return { ok: true, note: 'Paused by the owner.' };
     // 2. Who is due.
     const due = this.#due();
     if (!due.length) return { ok: true, note: 'Nothing to pay right now.' };
@@ -225,7 +227,7 @@ export class Payouts {
     const rate = this.status.rate || 0, est = (stars) => (rate > 0 ? Math.floor((stars * this.starUsd / rate) * 1e9).toString() : '');
     let paidStars = 0; for (const p of this.paid.values()) paidStars += p.stars;
     let inBatches = 0; for (const b of this.batches) if (b.status === 'sending') for (const i of b.items) inBatches += i.stars;
-    return { enabled: this.enabled, network: this.network, starUsd: this.starUsd, earnedStars: this.earned, paidStars, owedStars: ready + waiting + inBatches, address: this.status.address || '', balanceNano: this.status.balance == null ? '' : String(this.status.balance), rate, ready, waiting, readyNano: est(ready), waitingNano: est(waiting),
+    return { enabled: this.enabled, paused: !!this.paused, network: this.network, starUsd: this.starUsd, earnedStars: this.earned, paidStars, owedStars: ready + waiting + inBatches, address: this.status.address || '', balanceNano: this.status.balance == null ? '' : String(this.status.balance), rate, ready, waiting, readyNano: est(ready), waitingNano: est(waiting),
       sellersWithoutWallet: noWallet.size, sending: this.batches.filter((b) => b.status === 'sending').length, sent24h: this.#sent24h(), dailyMaxStars: this.dailyMaxStars, minStars: this.minStars, delayDays: this.delayDays,
       lastRun: { at: this.status.at, note: this.status.note }, recent: this.batches.slice(-8).reverse().map((b) => ({ id: b.id, at: b.sentAt || b.at, status: b.status, sellers: b.items.length, stars: b.items.reduce((n, i) => n + i.stars, 0), nano: b.items.reduce((n, i) => n + BigInt(i.nano), 0n).toString(), tries: b.tries || 0 })) };
   }

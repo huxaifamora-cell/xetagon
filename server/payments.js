@@ -28,6 +28,7 @@ export class Payments {
     this.on = !!enabled;
     this.orders = new Map();         // id -> order
     this.charges = new Set();        // Telegram charge ids already handled (a payment is never delivered twice)
+    this.paused = false;             // set by the owner (owner page): no NEW orders; open orders are still delivered or refunded
     this.revenue = { packStars: 0, packOrders: 0 };   // the platform's own income: Stars paid by agents for packs, counted for good (old orders are trimmed from the list, this total is not)
     this.strays = new Map();         // charge id -> { user, charge, stars, tries, next }: paid with no matching order and not refunded yet (settle() keeps trying)
     this.onChange = null;            // called after every saved change (the app schedules a backup)
@@ -59,14 +60,15 @@ export class Payments {
   // kind: 'pack' (an agent buys slots from the platform), 'slots' (a master buys from an agent), 'access' (a follower pays for a master)
   createOrder({ kind, buyer, agent, master, qty } = {}) {
     if (!this.enabled) return fail('Payments are not switched on.');
+    if (this.paused) return fail('New payments are paused for now. Please try again later.');     // the owner can pause sales on the owner page; payments already open still go through
     this.sweep();
     const t = this.now(), mine = [...this.orders.values()].filter((o) => o.buyer === buyer && o.status === 'pending');
-    let seller = 0, stars, q = 1;
+    let seller = 0, stars, q = 1, packSlots = 0;
     if (kind === 'pack') {
       if (!this.slots.isAgent(buyer)) return fail('Only an Authorized Agent can buy a pack.');
       q = whole(qty === undefined ? 1 : qty); if (!(q >= 1 && q <= PAY_LIMITS.packsMax)) return fail(`Buy between 1 and ${PAY_LIMITS.packsMax} packs at a time.`);
       if (q * this.slots.packSlots < MIN_BULK_SLOTS) return fail(`Agents buy slots in bulk: ${MIN_BULK_SLOTS.toLocaleString('en-US')} slots or more at a time.`);
-      stars = q * this.packStars;
+      stars = q * this.packStars; packSlots = q * this.slots.packSlots;                 // the slot count is fixed when the order is made, so a later change of pack size cannot change what was bought
     } else if (kind === 'slots') {
       const a = whole(agent);
       if (!Number.isInteger(a) || !this.slots.isAgent(a)) return fail('That person is not an Authorized Agent.');
@@ -88,7 +90,7 @@ export class Payments {
     if (dup) return { ok: true, order: dup, already: true };                                         // asking again shows the same open order
     if (mine.length >= PAY_LIMITS.openPerBuyer) return fail('You have too many unpaid payments open. Pay or cancel one first.');
     const id = randomBytes(5).toString('hex');
-    const o = { id, kind, buyer, seller, stars, qty: q, created: t, expires: t + this.orderMs, status: 'pending', note: '', chargeId: '', paidAt: 0, link: '', tries: 0, next: 0 };
+    const o = { id, kind, buyer, seller, stars, qty: q, created: t, expires: t + this.orderMs, status: 'pending', note: '', chargeId: '', paidAt: 0, link: '', tries: 0, next: 0, slots: packSlots };
     this.orders.set(id, o); this.#changed();
     return { ok: true, order: o };
   }
@@ -171,7 +173,7 @@ export class Payments {
     catch (e) { this.log.warn?.('stars refund failed:', String(e.message || e).slice(0, 160)); return false; }
   }
   #apply(o) {
-    if (o.kind === 'pack') return this.slots.creditPack(o.buyer, { packs: o.qty, by: 0, note: `Stars ${o.chargeId.slice(0, 8)}` });
+    if (o.kind === 'pack') return this.slots.creditPack(o.buyer, { packs: o.qty, slots: o.slots > 0 ? o.slots : undefined, by: 0, note: `Stars ${o.chargeId.slice(0, 8)}` });
     if (o.kind === 'slots') return this.slots.sell(o.seller, o.buyer, o.qty);
     const f = o.buyer, m = o.seller, k = `${f}>${m}`;
     if (this.social.follows.has(k)) return { ok: true, note: 'Already had access.' };
@@ -222,7 +224,7 @@ export class Payments {
     const row = (o) => ({ ...this.view(o), sellerName: o.seller ? this.#name(o.seller) : 'XETAGON' });
     const by = new Map(); let total = 0;
     for (const o of all) if (o.status === 'paid') { total += o.stars; if (o.seller) { const x = by.get(o.seller) || { id: o.seller, name: this.#name(o.seller), stars: 0, orders: 0 }; x.stars += o.stars; x.orders++; by.set(o.seller, x); } }
-    return { enabled: this.enabled, strays: this.strays.size, pending: c('pending'), expired: c('expired'), paid: c('paid'), refunded: c('refunded'), unfulfilled: c('unfulfilled'), totalStars: total, revenue: { ...this.revenue },
+    return { enabled: this.enabled, paused: !!this.paused, strays: this.strays.size, pending: c('pending'), expired: c('expired'), paid: c('paid'), refunded: c('refunded'), unfulfilled: c('unfulfilled'), totalStars: total, revenue: { ...this.revenue },
       sellerStars: [...by.values()].sort((a, b) => b.stars - a.stars),
       attention: all.filter((o) => o.status === 'unfulfilled').map(row), recent: all.filter((o) => o.status !== 'unfulfilled').sort((a, b) => b.created - a.created).slice(0, 10).map(row) };
   }
@@ -235,7 +237,7 @@ export class Payments {
     for (const o of Array.isArray(s.orders) ? s.orders : []) {
       if (!o || typeof o.id !== 'string' || !/^[0-9a-f]{10}$/.test(o.id) || !['pack', 'slots', 'access'].includes(o.kind) || !Number.isInteger(o.buyer) || !Number.isInteger(o.stars) || o.stars <= 0) continue;
       this.orders.set(o.id, { id: o.id, kind: o.kind, buyer: o.buyer, seller: Number.isInteger(o.seller) ? o.seller : 0, stars: o.stars, qty: Math.max(1, num(o.qty)), created: num(o.created), expires: num(o.expires),
-        status: STATUSES.includes(o.status) ? o.status : 'closed', note: String(o.note || '').slice(0, 160), chargeId: typeof o.chargeId === 'string' ? o.chargeId.slice(0, 120) : '', paidAt: num(o.paidAt), link: '', tries: num(o.tries), next: num(o.next) }); n++;
+        status: STATUSES.includes(o.status) ? o.status : 'closed', note: String(o.note || '').slice(0, 160), chargeId: typeof o.chargeId === 'string' ? o.chargeId.slice(0, 120) : '', paidAt: num(o.paidAt), link: '', tries: num(o.tries), next: num(o.next), slots: num(o.slots) }); n++;
     }
     for (const h of Array.isArray(s.charges) ? s.charges : []) if (typeof h === 'string' && h.length <= 120) this.charges.add(h);
     for (const x of Array.isArray(s.strays) ? s.strays : []) if (x && Number.isInteger(x.user) && typeof x.charge === 'string' && x.charge.length <= 120) this.strays.set(x.charge, { user: x.user, charge: x.charge, stars: num(x.stars), tries: num(x.tries), next: num(x.next) });
