@@ -145,16 +145,16 @@ test('telegram: the XP status button gets the same colour (style) as the open ch
   assert.equal(row2[0].style, undefined); assert.equal(row2[1].style, undefined);
 });
 
-test('backup: saved as Bjeff-users.json with the "BJeff user backup" caption; an old sork-users.json pin is still read', async () => {
+test('backup: saved as Xetagon-users.json with the "Xetagon user backup" caption; old Bjeff-users.json and sork-users.json pins are still read', async () => {
   const { TelegramBackup, BACKUP_FILE } = await import('../server/backup.js');
-  assert.equal(BACKUP_FILE, 'Bjeff-users.json');
+  assert.equal(BACKUP_FILE, 'Xetagon-users.json');
   const realFetch = globalThis.fetch, calls = [];
   globalThis.fetch = async (url, opts) => {
     if (String(url).endsWith('/sendDocument')) { const f = opts.body; calls.push({ caption: f.get('caption'), name: f.get('document').name }); return { json: async () => ({ ok: true, result: { message_id: 7 } }) }; }
     return { ok: true, json: async () => ({ users: [{ id: 1 }] }) };
   };
   try {
-    for (const name of ['sork-users.json', 'Bjeff-users.json', 'other.json']) {
+    for (const name of ['sork-users.json', 'Bjeff-users.json', 'Xetagon-users.json', 'other.json']) {
       const bot = { token: 't', base: 'https://api.telegram.org/bott/', call: async (m) => (m === 'getChat' ? { pinned_message: { message_id: 3, document: { file_name: name, file_id: 'f' } } } : m === 'getFile' ? { file_path: 'p' } : {}) };
       const b = new TelegramBackup(bot, '5', console, 1);
       assert.equal((await b.load()).length, name === 'other.json' ? 0 : 1, name);
@@ -162,6 +162,6 @@ test('backup: saved as Bjeff-users.json with the "BJeff user backup" caption; an
     const bot = { token: 't', base: 'https://api.telegram.org/bott/', call: async () => ({}) };
     const b = new TelegramBackup(bot, '5', console, 1);
     b.schedule(() => [{ id: 1 }, { id: 2 }]); await b.flush();
-    assert.deepEqual(calls[0], { caption: 'BJeff user backup: 2 users', name: 'Bjeff-users.json' });
+    assert.deepEqual(calls[0], { caption: 'Xetagon user backup: 2 users', name: 'Xetagon-users.json' });
   } finally { globalThis.fetch = realFetch; }
 });
