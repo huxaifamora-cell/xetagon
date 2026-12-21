@@ -23,7 +23,8 @@ const STATUSES = ['pending', 'expired', 'paid', 'refunded', 'unfulfilled', 'canc
 export class Payments {
   // bot: needs createStarsInvoice, answerPreCheckout and refundStars (telegram.js). enabled=false switches payments off.
   constructor({ now = () => Date.now(), bot, slots, social, enabled = true, packStars = 50000, masterStars = 125, followerStars = 250, orderMs = 30 * 60 * 1000, notify = () => {}, log = console } = {}) {
-    Object.assign(this, { now, bot, slots, social, packStars, masterStars, followerStars, orderMs, notify, log });
+    Object.assign(this, { now, bot, slots, social, orderMs, notify, log });
+    this._fb = { packStars, masterStars, followerStars };     // starting values only: the live prices are the ledger's, which the owner can change on the owner page
     this.on = !!enabled;
     this.orders = new Map();         // id -> order
     this.charges = new Set();        // Telegram charge ids already handled (a payment is never delivered twice)
@@ -209,6 +210,10 @@ export class Payments {
     const mine = [...this.orders.values()].filter((o) => o.buyer === who || (o.seller === who && o.status === 'paid')).sort((a, b) => b.created - a.created).slice(0, n);
     return mine.map((o) => ({ ...this.view(o), you: o.buyer === who ? 'buyer' : 'seller' }));
   }
+  get packStars() { const v = this.slots && this.slots.packStars; return Number.isInteger(v) && v > 0 ? v : this._fb.packStars; }
+  get masterStars() { const v = this.slots && this.slots.masterStars; return Number.isInteger(v) && v > 0 ? v : this._fb.masterStars; }
+  get followerStars() { const v = this.slots && this.slots.followerStars; return Number.isInteger(v) && v > 0 ? v : this._fb.followerStars; }
+
   // Stars that must stay in the bot to be given back: paid orders that could not be delivered, and payments that matched no order (both are refunded automatically).
   refundStars() { let n = 0; for (const o of this.orders.values()) if (o.status === 'unfulfilled') n += o.stars; for (const x of this.strays.values()) n += x.stars; return n; }
 

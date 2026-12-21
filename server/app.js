@@ -549,7 +549,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     }
     return { ...(await payouts.withdrawView(starBal.amount, payments ? payments.refundStars() : 0)), error: starBal.error };
   }
-  const slotsAdmin = (withdraw = null) => { const o = slots.overview(); return { ...o, agents: o.agents.map((a) => ({ ...a, name: a.name || social.nameOf(a.id) })), recent: named(o.recent), payments: payments ? payments.adminView() : null, payouts: payouts.adminView(), withdraw }; };
+  const slotsAdmin = (withdraw = null) => { const o = slots.overview(); return { ...o, agents: o.agents.map((a) => ({ ...a, name: a.name || social.nameOf(a.id) })), recent: named(o.recent), payments: payments ? payments.adminView() : null, payouts: payouts.adminView(), withdraw, prices: slots.prices() }; };
   // ---- payments: Telegram Stars orders and the owner's list of payments that need attention (payments.js)
   // Earnings and the payout wallet. Anyone can look at their own; the owner sees the payout wallet and what is owed to everyone.
   async function payoutApi(path, req, res, user) {
@@ -618,6 +618,10 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (!path.startsWith('/api/slots/admin/')) return json(res, 404, { error: 'not found' });
     if (!isAdmin(user.id)) return json(res, 403, { error: 'Not allowed.' });
     const a = id(b.agent);
+    if (path === '/api/slots/admin/prices') {                        // the owner sets what an agent, a master and a follower pay; applies to new orders at once
+      const r = slots.setPrices({ packStars: b.packStars, masterStars: b.masterStars, followerStars: b.followerStars }, user.id);
+      return r.ok ? json(res, 200, slotsAdmin()) : bad(r.reason);
+    }
     if (path === '/api/slots/admin/agent') {                         // approve (active: true) or remove (active: false) an Authorized Agent, after the person contacted support
       if (a === null) return bad('Enter the Telegram id of the agent.');
       const r = b.active === false ? slots.removeAgent(a, user.id) : slots.approveAgent(a, user.id, { name: social.profiles.has(a) ? social.nameOf(a) : '' });

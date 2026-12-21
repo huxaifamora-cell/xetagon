@@ -13,6 +13,7 @@
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 const fail = (reason) => ({ ok: false, reason });
 const key = (f, m) => `${f}>${m}`;
+export const PRICE_LIMITS = { packStars: 1_000_000, masterStars: 100_000, followerStars: 100_000 };   // the most the owner can set for a pack, a slot sold by an agent, and a follower's access
 export const MIN_BULK_SLOTS = 2000;                // an Authorized Agent buys from the platform in bulk only: 2,000 slots or more at a time
 export const SLOT_LIMITS = { qtyMax: 1000000, log: 500, name: 30, note: 80 };
 const qtyOf = (v) => { const n = Number(v); return Number.isInteger(n) && String(v).trim() !== '' ? n : NaN; };      // whole numbers only
@@ -32,6 +33,23 @@ export class SlotLedger {
   #changed() { try { this.onChange && this.onChange(); } catch { /* saving must never break a request */ } }
   #add(e) { this.log.push({ at: this.now(), ...e }); if (this.log.length > SLOT_LIMITS.log) this.log.splice(0, this.log.length - SLOT_LIMITS.log); }
   #master(id) { let m = this.masters.get(id); if (!m) { m = { balance: 0, bought: 0, used: 0 }; this.masters.set(id, m); } return m; }
+
+  // The prices the owner sets on the owner page (the Render settings are only the starting values). They apply to NEW orders; an open order keeps the price it was made with.
+  prices() { return { packStars: this.packStars, packSlots: this.packSlots, masterStars: this.masterStars, followerStars: this.followerStars, platformPrice: this.platformPrice }; }
+  setPrices({ packStars, masterStars, followerStars } = {}, by = 0) {
+    const v = { packStars, masterStars, followerStars }, names = { packStars: 'The pack price', masterStars: 'The price of a slot for a master', followerStars: 'The follower access fee' };
+    for (const k of Object.keys(v)) {
+      const x = Number(v[k]);
+      if (!Number.isInteger(x) || x < 1) return fail(`${names[k]} must be a whole number of Stars, 1 or more.`);
+      if (x > PRICE_LIMITS[k]) return fail(`${names[k]} cannot be more than ${PRICE_LIMITS[k].toLocaleString('en-US')} Stars.`);
+      v[k] = x;
+    }
+    const was = this.prices();
+    if (v.packStars === was.packStars && v.masterStars === was.masterStars && v.followerStars === was.followerStars) return { ok: true, same: true, prices: was };
+    Object.assign(this, v);
+    this.#add({ kind: 'prices', by, qty: 0, note: `pack ${was.packStars} to ${v.packStars}, slot ${was.masterStars} to ${v.masterStars}, access ${was.followerStars} to ${v.followerStars} Stars` });
+    this.#changed(); return { ok: true, prices: this.prices() };
+  }
 
   // What the platform charges an agent for one slot, in Stars (pack price divided by pack size, 25 with the defaults).
   get platformPrice() { return this.packSlots > 0 ? this.packStars / this.packSlots : 0; }
@@ -129,12 +147,14 @@ export class SlotLedger {
   // ---- saving (Telegram backup file)
   exportState() {
     return { agents: [...this.agents].map(([id, a]) => ({ id, ...a })), masters: [...this.masters].map(([id, m]) => ({ id, ...m })),
-      activations: [...this.activations.values()], log: this.log };
+      activations: [...this.activations.values()], log: this.log, prices: { packStars: this.packStars, masterStars: this.masterStars, followerStars: this.followerStars } };
   }
   importState(s) {
     if (!s || typeof s !== 'object') return 0;
     const n0 = (v) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 && n <= 1e9 ? n : 0; };
     let n = 0;
+    const pr = s.prices;                                  // prices the owner set on the owner page win over the starting values from the Render settings
+    if (pr && typeof pr === 'object' && Object.keys(PRICE_LIMITS).every((k) => Number.isInteger(pr[k]) && pr[k] >= 1 && pr[k] <= PRICE_LIMITS[k])) Object.assign(this, { packStars: pr.packStars, masterStars: pr.masterStars, followerStars: pr.followerStars });
     for (const v of Array.isArray(s.agents) ? s.agents : []) {
       const id = Number(v && v.id); if (!Number.isInteger(id) || id <= 0) continue;
       this.agents.set(id, { active: v.active !== false, since: Number(v.since) || this.now(), name: clean(v.name, SLOT_LIMITS.name), username: /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(String(v.username || '')) ? String(v.username) : '',
