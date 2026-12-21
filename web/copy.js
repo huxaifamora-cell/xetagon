@@ -1290,6 +1290,7 @@ const CopyTab = (() => {
     else if (e.kind === 'adjust') t = `${q > 0 ? '+' : ''}${q} slots, correction${who ? '' : ' for ' + n(e.toName)}`;
     else if (e.kind === 'sale') t = who ? (e.from === who ? `Sold ${q} to ${n(e.toName)}` : `Bought ${q} from ${n(e.fromName)}`) : `${n(e.fromName)} sold ${q} to ${n(e.toName)}`;
     else if (e.kind === 'activate') t = who ? (e.from === who ? `Activated ${n(e.toName)}` : `Activated by ${n(e.fromName)}`) : `${n(e.fromName)} activated ${n(e.toName)}`;
+    else if (e.kind === 'prices') t = 'Prices changed';
     else if (e.kind === 'agent') t = `${who ? 'You were' : n(e.toName) + ' was'} ${e.note === 'removed' ? 'removed as an agent' : 'approved as an Authorized Agent'}`;
     else t = esc(e.kind);
     return row(t, when(e.at) + (e.note && e.kind !== 'agent' ? ' · ' + esc(e.note) : ''));
@@ -1453,6 +1454,18 @@ const CopyTab = (() => {
         if (c) c.onclick = () => ask('Remove your payout wallet? Payouts wait until you add one again.', async () => { if (await call('/api/payout/wallet', { clear: true })) { msg = 'Wallet removed.'; await refresh(); } });
       } };
   } };
+  // The owner sets what an agent, a master and a follower pay. New orders use the new prices at once; open ones keep theirs.
+  const pricesAdmin = (a) => {
+    const p = a.prices; if (!p) return '';
+    const cost = p.packStars / p.packSlots, am = p.masterStars - cost, mm = p.followerStars - p.masterStars, fmt = (x) => x.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const inp = (id, v, label) => `<p class="cs-hint">${label}</p><div class="cs-add"><input class="cs-in" id="${id}" type="number" inputmode="numeric" min="1" step="1" value="${v}"></div>`;
+    return lab('Slot prices (in Stars)')
+      + inp('ppack', p.packStars, `An agent pays you for one pack of ${cnt(p.packSlots)} slots`)
+      + inp('pmaster', p.masterStars, 'A master pays an agent for one slot')
+      + inp('pfollow', p.followerStars, 'A follower pays a master for access')
+      + btn('Save prices', { id: 'psave' })
+      + `<p class="cs-hint">At these prices an agent buys a slot for ${fmt(cost)} and sells it for ${p.masterStars}, so ${am >= 0 ? 'earns ' + fmt(am) : 'LOSES ' + fmt(-am)} on each. A master uses one slot for each follower and earns ${p.followerStars}, so ${mm >= 0 ? 'keeps ' + fmt(mm) : 'LOSES ' + fmt(-mm)} on each. New orders use the new prices at once; payments already open keep the price they started with. Prices you set here are kept (they replace the starting values in Render).</p>`;
+  };
   // The platform's own income: what agents paid for packs. Everything else collected belongs to the sellers and is paid out in TON.
   const usd = (st, r) => `$${(Number(st || 0) * (r || 0.013)).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
   // How much of the Stars in the bot you can take without leaving sellers short (payouts.js withdrawView).
@@ -1500,6 +1513,7 @@ const CopyTab = (() => {
         + lab('Agents (tap one to fill the id)') + (agents || '<p class="cs-hint">No agents yet.</p>')
         + lab('Agent') + `<input class="cs-in" id="aid" type="number" inputmode="numeric" placeholder="Agent Telegram id" value="${esc(lastAid)}">`
         + '<div class="cs-two"><button class="cs-btn" id="aok">Approve agent</button><button class="cs-btn ghost" id="arm">Remove agent</button></div>'
+        + pricesAdmin(a)
         + platformAdmin(a)
         + payoutAdmin(a.payouts)
         + (a.payments && a.payments.enabled ? '<p class="cs-hint">Slots are added automatically when an agent pays for a pack (2,000 slots or more at a time). Nothing is added or corrected by hand.</p>'
@@ -1513,6 +1527,10 @@ const CopyTab = (() => {
         root.querySelectorAll('[data-aid]').forEach((r) => r.onclick = () => { root.querySelector('#aid').value = r.dataset.aid; });
         root.querySelector('#aok').onclick = () => go2('/api/slots/admin/agent', { active: true }, 'Agent approved.');
         root.querySelector('#arm').onclick = () => ask('Remove this agent? Their slots stay, but they cannot sell.', () => go2('/api/slots/admin/agent', { active: false }, 'Agent removed.'));
+        root.querySelector('#psave').onclick = async () => {
+          const v = (id) => Number(root.querySelector('#' + id).value);
+          if (await call('/api/slots/admin/prices', { packStars: v('ppack'), masterStars: v('pmaster'), followerStars: v('pfollow') })) { msg = 'Prices saved. New orders use them now.'; await refresh(); }
+        };
         if (root.querySelector('#apack')) root.querySelector('#apack').onclick = () => { const n = val('apacks'); if (!(n >= 1)) return flash('Enter the number of packs.'); ask(`Add ${n} pack${n === 1 ? '' : 's'} (${cnt(n * (a.packSlots || 2000))} slots) to this agent?`, () => go2('/api/slots/admin/pack', { packs: n }, 'Slots added.')); };
         if (root.querySelector('#aexact')) root.querySelector('#aexact').onclick = () => { const n = val('aslots'); if (!(n >= 1)) return flash('Enter the number of slots.'); ask(`Add ${n} slots to this agent?`, () => go2('/api/slots/admin/pack', { slots: n }, 'Slots added.')); };
         if (root.querySelector('#afix')) root.querySelector('#afix').onclick = () => { const n = val('adelta'); if (!n) return flash('Enter a number other than 0.'); ask(`Change this agent's balance by ${n}?`, () => go2('/api/slots/admin/adjust', { delta: n }, 'Balance corrected.')); };
