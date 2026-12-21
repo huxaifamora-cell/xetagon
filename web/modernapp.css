@@ -303,3 +303,12 @@ main iframe{border:1px solid var(--edge);border-radius:var(--rad)}
 .cs-sumr:not(:has(+.cs-sumr)){border-radius:0 0 16px 16px;margin-bottom:12px}
 .cs-sumr:not(.cs-sumr+.cs-sumr):not(:has(+.cs-sumr)){border-radius:16px}
 .cs-add{display:flex;gap:8px;align-items:center;margin:0 0 10px}.cs-add .cs-in{flex:1;min-width:0}
+
+/* Show my Telegram id */
+.cs-idb{margin:14px 0}
+.cs-idb .cs-hint{margin:0 4px 10px}
+.cs-idc{display:flex;align-items:center;gap:12px;margin-top:10px;padding:12px 14px;border:1px solid var(--edge);border-radius:16px;background:var(--glass),var(--card)}
+.cs-idc[hidden]{display:none}
+.cs-idc span{flex:1;min-width:0}
+.cs-idc small{display:block;font:500 12px var(--head);color:var(--hint)}
+.cs-idc b{display:block;font:700 22px/1.25 var(--head);letter-spacing:.02em;font-variant-numeric:tabular-nums;word-break:break-all;-webkit-user-select:all;user-select:all}

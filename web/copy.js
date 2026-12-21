@@ -135,6 +135,8 @@ const CopyTab = (() => {
   const refresh = async () => { try { await loadMe(); } catch { /* keep what we have */ } render(); };
 
   function wire(root) {
+    root.querySelectorAll('[data-myid]').forEach((b) => b.onclick = () => { const c = b.parentNode.querySelector('.cs-idc'); if (!c) return; c.hidden = !c.hidden; b.setAttribute('aria-expanded', String(!c.hidden)); b.textContent = c.hidden ? 'Show my Telegram id' : 'Hide my Telegram id'; });
+    root.querySelectorAll('[data-copyid]').forEach((b) => b.onclick = () => copyText(String(me.id), 'Telegram id copied.'));
     root.querySelectorAll('[data-go]').forEach((el) => el.onclick = () => { let p = {}; try { p = JSON.parse(el.dataset.p || '{}'); } catch { /* none */ } go(el.dataset.go, p); });
     root.querySelectorAll('.cs-stp').forEach((s) => {
       const inp = s.querySelector('input'), st = num(s.dataset.step, 1), mn = num(s.dataset.min), mx = num(s.dataset.max, 1e6), dp = num(s.dataset.dp);
@@ -828,6 +830,7 @@ const CopyTab = (() => {
       body: row('How copy trading works', 'Follow, copy, protect, in four steps', '', { go: 'help-how', chev: true })
         + row('Glossary', 'Master, follower, manual, auto-copy and more', '', { go: 'help-gloss', chev: true })
         + row('Report a problem', 'Copies a short note with no personal details', '<button type="button" class="cs-chip" id="hrep">Copy</button>')
+        + idBlock('Support may ask for your Telegram id. It is only shown when you tap.')
         + lab('About') + row('Copy engine', on, '') + row('Your setup', `${me.follower ? 'Follower' : ''}${me.follower && me.master ? ' and ' : ''}${me.master ? 'master' : ''}${me.follower || me.master ? '' : 'No role on yet'}, cTrader ${me.ctLinked ? (me.ctScope === 'trading' ? 'trading' : 'read-only') : 'not linked'}`, ''),
       wire(root) { root.querySelector('#hrep').onclick = () => {
         const txt = `Copy trading problem. Engine: ${me.engine}. Follower: ${me.follower ? 'on' : 'off'}. Master: ${me.master ? 'on' : 'off'}. cTrader: ${me.ctLinked ? me.ctScope : 'not linked'}. Following: ${fl().length}. What happened: `;
@@ -1289,6 +1292,12 @@ const CopyTab = (() => {
     else window.open(o.link, '_blank');
   };
   const when = (t) => (t ? new Date(t).toLocaleDateString() : '');
+  // "Show my Telegram id": where support, an agent or the owner may ask for it. The id stays hidden until the person taps, and Copy puts it on the clipboard.
+  const idBlock = (hint) => (me.id ? `<div class="cs-idb">${hint ? `<p class="cs-hint">${hint}</p>` : ''}<button type="button" class="cs-btn ghost sm" data-myid aria-expanded="false">Show my Telegram id</button><div class="cs-idc" hidden><span><small>Your Telegram id</small><b>${esc(String(me.id))}</b></span><button type="button" class="cs-btn sm" data-copyid>Copy</button></div></div>` : '');
+  const copyText = (text, done) => {
+    const fallback = () => { const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* blocked */ } t.remove(); flash(ok ? done : text); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => flash(done), fallback); else fallback();
+  };
   const supportGo = () => {
     const u = sl().support;
     if (!u) return flash('The support contact is not set up yet. Ask in the community group.');
@@ -1317,7 +1326,7 @@ const CopyTab = (() => {
     return { sect: 'COPY TRADING · SLOTS', title: 'Slots', sub: `A follower copies a master once the master activates them with 1 slot. The follower pays ${stars(x.followerStars)}, once.`,
       body: (me.master ? lab('My slots') + `<div class="cs-sumr"><span>Slots left</span><b>${mm.balance}</b></div><div class="cs-sumr"><span>Followers activated</span><b>${mm.used}</b></div><div class="cs-sumr"><span>Copying me now</span><b>${mm.active}</b></div>`
           + `<p class="cs-hint">Authorized Agents sell slots to masters at about ${stars(x.masterStars)} each. A slot is used up for good when you activate a follower. If they unfollow, it does not come back.</p>` : '<p class="cs-hint">Switch on the master role (Profile, Master profile) to buy slots and activate followers.</p>')
-        + tagsOf((tile) => tile('agents', {}, 'users', 'Authorized Agents', 'Buy slots from an official agent') + (ag ? tile('a-desk', {}, 'bolt', 'Agent desk', `${ag.balance} to sell`) : tile('a-apply', {}, 'id', 'Become an agent', 'Contact support'))
+        + idBlock('Support or an agent may ask for your Telegram id.') + tagsOf((tile) => tile('agents', {}, 'users', 'Authorized Agents', 'Buy slots from an official agent') + (ag ? tile('a-desk', {}, 'bolt', 'Agent desk', `${ag.balance} to sell`) : tile('a-apply', {}, 'id', 'Become an agent', 'Contact support'))
           + (payOn() ? tile('orders', {}, 'bell', 'My payments', 'Open and past payments') : '')
           + (payOn() && (ag || me.master) ? tile('payouts', {}, 'bolt', 'My earnings', 'Paid to you in TON, by itself') : '')
           + (x.admin ? tile('admin-slots', {}, 'shield', 'Agents & slots', 'Owner only') : '')) };
@@ -1329,7 +1338,7 @@ const CopyTab = (() => {
   S.agents = { load: () => api('/api/slots/agents').catch(() => null), draw(p, d) {
     const list = d ? d.agents : [];
     return { sect: 'COPY TRADING · SLOTS', title: 'Authorized Agents', sub: 'Buy slots only from agents listed here. Support approves every agent.',
-      body: list.length ? list.map((a) => `<div class="cs-mc"><div class="cs-hd">${avatar()}<span class="cs-tx"><b>${esc(a.name)}</b><span>${a.username ? '@' + esc(a.username) : 'No username shown yet'}</span></span></div>${agentBtns(a)}</div>`).join('') : '<p class="cs-empty">No Authorized Agents yet.</p>',
+      body: (list.length ? list.map((a) => `<div class="cs-mc"><div class="cs-hd">${avatar()}<span class="cs-tx"><b>${esc(a.name)}</b><span>${a.username ? '@' + esc(a.username) : 'No username shown yet'}</span></span></div>${agentBtns(a)}</div>`).join('') : '<p class="cs-empty">No Authorized Agents yet.</p>') + idBlock('Support or an agent may ask for your Telegram id.'),
       foot: btn('Contact support', { id: 'asup', cls: 'ghost' }),
       wire(root) {
         root.querySelectorAll('[data-dm]').forEach((b) => b.onclick = () => openUser(b.dataset.dm));
@@ -1341,7 +1350,7 @@ const CopyTab = (() => {
     return { sect: 'COPY TRADING · SLOTS', title: 'Become an Authorized Agent', sub: 'Authorized Agents sell slots to masters.',
       body: row('You pay the platform', `${stars(x.platformPrice)} a slot, in packs (${stars(x.packStars)} = ${cnt(x.packSlots)} slots)`) + row('You sell to masters', `${stars(x.masterStars)} a slot`)
         + row('Masters sell access', `${stars(x.followerStars)} once per follower`)
-        + note('To apply, contact support. Support decides who becomes an Authorized Agent and adds your slots once your pack payment is confirmed. Nobody earns anything for bringing in other agents or masters, only from slots that followers use.'),
+        + note('To apply, contact support. Support decides who becomes an Authorized Agent and adds your slots once your pack payment is confirmed. Nobody earns anything for bringing in other agents or masters, only from slots that followers use.') + idBlock('Send this id to support when you apply, so they can find and approve you.'),
       foot: btn('Contact support', { id: 'asup' }), wire(root) { root.querySelector('#asup').onclick = supportGo; } };
   } };
   let pick = null;                                    // the master an agent is selling to
