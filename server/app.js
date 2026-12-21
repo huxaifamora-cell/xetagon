@@ -570,7 +570,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     }
     return { ...(await payouts.withdrawView(starBal.amount, payments ? payments.refundStars() : 0)), error: starBal.error };
   }
-  const slotsAdmin = (withdraw = null) => { const o = slots.overview(); return { ...o, agents: o.agents.map((a) => ({ ...a, name: a.name || social.nameOf(a.id) })), recent: named(o.recent), payments: payments ? payments.adminView() : null, payouts: payouts.adminView(), withdraw, prices: slots.prices() }; };
+  const slotsAdmin = (withdraw = null) => { const o = slots.overview(); return { ...o, agents: o.agents.map((a) => ({ ...a, name: a.name || social.nameOf(a.id) })), masters: [...social.profiles].filter(([, p]) => p && p.master).map(([mid]) => { const v = slots.masterView(mid); return { id: mid, name: social.nameOf(mid), balance: v.balance, used: v.used, active: v.active }; }).sort((x, y) => String(x.name).localeCompare(String(y.name))).slice(0, 200), recent: named(o.recent), payments: payments ? payments.adminView() : null, payouts: payouts.adminView(), withdraw, prices: slots.prices() }; };
   // ---- payments: Telegram Stars orders and the owner's list of payments that need attention (payments.js)
   // Earnings and the payout wallet. Anyone can look at their own; the owner sees the payout wallet and what is owed to everyone.
   // The owner settings page: read every setting (with the value from Render beside it), change one, or put one back to the Render value.
@@ -668,6 +668,13 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
       const r = slots.gift(a, b.slots, user.id, b.note);
       if (!r.ok) return bad(r.reason);
       dm(a, `${r.gifted} slot${r.gifted === 1 ? ' was' : 's were'} gifted to your agent desk. You now have ${r.balance}.`);
+      return json(res, 200, slotsAdmin());
+    }
+    if (path === '/api/slots/admin/gift-master') {                  // owner only: free slots for a master. Allowed while payments are on; logged as a gift, not a sale
+      const m = id(b.master); if (m === null) return bad('Enter the Telegram id of the master.');
+      const r = slots.giftMaster(m, b.slots, user.id, b.note);
+      if (!r.ok) return bad(r.reason);
+      tell(m, 'master', `${r.gifted} slot${r.gifted === 1 ? ' was' : 's were'} gifted to your account. You now have ${r.balance}.`);
       return json(res, 200, slotsAdmin());
     }
     if ((path === '/api/slots/admin/pack' || path === '/api/slots/admin/adjust') && payments && payments.enabled) return bad('Slots are added automatically when the agent pays. Nothing is added or corrected by hand while payments are on.');

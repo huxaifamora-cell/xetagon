@@ -115,6 +115,15 @@ export class SlotLedger {
     a.balance += n; this.#add({ kind: 'gift', to: id, qty: n, by, note: clean(note, SLOT_LIMITS.note) }); this.#changed();
     return { ok: true, balance: a.balance, gifted: n };
   }
+  // The owner gives a master slots for free, the same way. The person must have the master role on. Only the balance goes up:
+  // "bought" stays as it is, so a gift is never counted as a purchase.
+  giftMaster(id, qty, by, note = '') {
+    if (!Number.isInteger(id) || !this.isMaster(id)) return fail('That person has not switched the master role on.');
+    const n = qtyOf(qty); if (!Number.isInteger(n) || n < 1 || n > SLOT_LIMITS.qtyMax) return fail(`Enter a number of slots between 1 and ${SLOT_LIMITS.qtyMax}.`);
+    const m = this.#master(id); m.balance += n;
+    this.#add({ kind: 'gift', to: id, qty: n, by, note: clean(note, SLOT_LIMITS.note) }); this.#changed();
+    return { ok: true, balance: m.balance, gifted: n };
+  }
   // The owner corrects an agent's balance (a mistake, a refund). Negative takes slots away; it never goes below zero.
   adjust(id, delta, by, note = '') {
     const a = this.agents.get(id); if (!a) return fail('That person is not an Authorized Agent.');
