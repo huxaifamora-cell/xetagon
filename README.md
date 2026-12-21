@@ -32,6 +32,18 @@ Things to know:
 - Payments need the bot to receive its updates, so keep `POLL_COMMANDS` on and run only one copy of the bot. Without `BOT_TOKEN` (or with `PAYMENTS=0`) payments are off.
 - Stars are received by your bot, not by agents or masters, and a bot cannot pay Stars out to people. So what each seller earned is kept in a ledger and paid out in TON, automatically (next section).
 
+### Owner settings
+
+Most business rules and switches can be changed by the owner on the owner page (Copy, Settings, Owner settings), with no restart. A change is applied at once, saved in the Telegram backup, and listed under Recent changes. Every setting starts at the value from Render; "Reset to Render" goes back to it. A setting that moves money or places trades asks for a confirmation first.
+
+- **Emergency switches:** pause new Stars payments (payments already open still go through), pause TON payouts (earnings keep adding up; a batch already sent is still confirmed), copy trading off / demo / live, Cockpit trading off / demo / live.
+- **Payout rules:** days before a sale is paid out (applies to new sales), smallest payout, most paid out in 24 hours, what a Star is worth, a fixed TON price (0 = read it live).
+- **Slot rules:** whether followers need a slot, how long an unpaid order stays open, slots in one pack (never below 2,000; an open pack order keeps the size it was made with).
+- **Links:** Telegram group and channel, Facebook, X, TikTok, YouTube, the mini app link, the support link or username.
+- **Alerts and trading rules:** alerts as private messages, the bot's own non-SMC alerts, demo copies needed before going live.
+
+What stays in Render, on purpose: secrets (`BOT_TOKEN`, `PAYOUT_MNEMONIC`, `TON_API_KEY`, the cTrader and Deriv keys), startup settings (`PORT`, `WEBAPP_URL`, `DB_PATH`, `STATE_CHAT_ID`, `KEEP_ALIVE`, `POLL_COMMANDS`, `ADMIN_IDS`), and settings that depend on others (`PAYOUT_WALLET`, `TON_NETWORK`, `DEV_ALLOW_NO_AUTH`). `PAYMENTS=0` still switches Stars payments off for good (manual mode); the owner page only pauses them. Settings saved on the owner page need the Telegram backup (`STATE_CHAT_ID`) to survive a restart.
+
 ### Setting the prices
 
 The owner sets the three prices on the owner page (Copy, Slots, Agents & slots, Slot prices): what an agent pays you for a pack, what a master pays an agent for one slot, and what a follower pays a master for access. Saving applies at once to new orders; an order that is already open keeps the price it was made with. The page shows what an agent and a master earn on each slot at those prices, and warns if either would lose money. Prices saved there are kept with the Telegram backup and replace the starting values from `SLOT_PACK_STARS`, `SLOT_MASTER_STARS` and `SLOT_FOLLOWER_STARS`, which only matter until the first save. The pack size (`SLOT_PACK_SLOTS`, never below 2,000) is still set in Render.
