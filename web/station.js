@@ -151,7 +151,7 @@ const Station = (() => {
     await ensureList(); if (my !== seq || !alive()) return;
     const groups = [...new Set(list.symbols.map((s) => s.group || 'Other'))].sort();
     const chip = (k, t) => `<button class="${grp === k ? 'on' : ''}" data-g="${esc(k)}">${t}</button>`;
-    body().innerHTML = `${picking ? `<div class="st-bar"><button class="st-back" id="stBk" aria-label="Back">${svg('back')}</button><b>ADD MORE TRADING INSTRUMENTS</b></div>` : ''}
+    body().innerHTML = `${picking ? `<div class="st-bar"><button class="st-back" id="stBk" aria-label="Back">${svg('back')}</button><b>Add instruments</b></div>` : ''}
       ${list.shared ? '<p class="small st-ro">Browsing every cTrader instrument. Link your cTrader account to see live prices, open charts and trade. <button class="btn sm ghost" data-ctlink>LINK CTRADER</button></p>' : ''}
       ${(!list.shared && !canTrade() && !picking) ? '<p class="small st-ro">Read-only link: you can look at prices, but not trade. Allow trading in Service profile.</p>' : ''}
       <div class="wlsearch"><input id="stQ" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search ${list.symbols.length} instruments (EURUSD, gold, V75)" value="${esc(q)}"></div>
@@ -358,14 +358,14 @@ const Station = (() => {
   // The starred symbols (the same stars as the Markets list) as a row of buttons on Analysis: tap one to open its chart.
   const favStrip = (vertical) => { const rows = list && list.symbols ? favs.map((id) => list.symbols.find((x) => x.id === id)).filter(Boolean) : [];
     if (!rows.length) return '';
-    if (vertical) return `<div class="ck-fvl" role="listbox" aria-label="Starred symbols"><div class="ck-fvh">&#9733; STARRED</div>${rows.map((x) => `<button type="button" role="option" aria-selected="false" data-fv="${x.id}"><b>${esc(x.name)}</b><small>${esc(x.description || '')}</small></button>`).join('')}</div>`;   // nothing selected yet: a vertical list to choose from
+    if (vertical) return `<div class="ck-fvl" role="listbox" aria-label="Starred symbols"><div class="ck-fvh">&#9733; Starred</div>${rows.map((x) => `<button type="button" role="option" aria-selected="false" data-fv="${x.id}"><b>${esc(x.name)}</b><small>${esc(x.description || '')}</small></button>`).join('')}</div>`;   // nothing selected yet: a vertical list to choose from
     return `<div class="pills st-chips ck-tfs ck-favs" role="listbox" aria-label="Starred symbols"><span class="ck-favlab">&#9733;</span>${rows.map((x) => { const on = ins && x.id === ins.id; return `<button type="button" role="option" aria-selected="${!!on}" data-fv="${x.id}" class="${on ? 'on' : ''}">${esc(x.name)}</button>`; }).join('')}</div>`; };   // viewing a symbol: one row that scrolls sideways, the symbol on screen highlighted
   const wireFavs = (root) => root.querySelectorAll('[data-fv]').forEach((b) => b.onclick = () => { const id = Number(b.dataset.fv); if (ins && ins.id === id) return; pick(id); });
   async function drawIntel(my) {
     if (!list) { try { await ensureList(); } catch { /* the strip just stays empty */ } if (my !== seq || !alive()) return; }
     if (!ins) {
       Trade.release();
-      body().innerHTML = `<div class="card st-empty"><h4>No trading symbols selected</h4><p class="small">${favStrip(true) ? 'Pick one of your starred symbols, or any other instrument.' : 'Pick an instrument to see its chart and trade it.'}</p>${favStrip(true)}<div class="row"><button class="btn" id="stPick">ADD MORE TRADING INSTRUMENTS</button></div></div>`;
+      body().innerHTML = `<div class="card st-empty"><h4>No trading symbols selected</h4><p class="small">${favStrip(true) ? 'Pick one of your starred symbols, or any other instrument.' : 'Pick an instrument to see its chart and trade it.'}</p>${favStrip(true)}<div class="row"><button class="btn" id="stPick">Add instruments</button></div></div>`;
       wireFavs(body());
       document.getElementById('stPick').onclick = () => { picking = true; bindBack(); go('arsenal'); }; return;
     }
@@ -411,10 +411,10 @@ const Station = (() => {
     const d = document.getElementById('ckDash'); if (!d) return; const q0 = quotes[ins.id], dg = intel ? intel.digits : undefined, f = (x) => (q0 ? fx(x, dg) : '-');
     const lotTxt = sctOn && sctD[ins.id] ? String(sctLot()) : '';
     d.innerHTML = `${!canTrade() ? '<p class="small st-ro">Read-only link: you can look at prices, but not trade. Allow trading in Service profile.</p>' : ''}
-      <div class="tr-sct"><span class="sct-lab">SINGLE CLICK TRADING</span><button type="button" class="sct-tg${sctOn ? ' on' : ''}" role="switch" aria-checked="${sctOn}" aria-label="Single click trading" id="sctTog"><span class="sct-knob"></span><i class="sct-on-t">ON</i><i class="sct-off-t">OFF</i></button>
-        ${sctOn ? `<span class="sct-step"><button type="button" data-sl="-1" aria-label="Fewer lots">&minus;</button><input id="sctLots" type="number" inputmode="decimal" step="any" min="0" value="${lotTxt}" placeholder="..." aria-label="Lots"><button type="button" data-sl="1" aria-label="More lots">+</button></span><small>${env === 'live' ? 'LIVE: ' : ''}a tap on SELL or BUY sends a market order at once.</small>` : ''}
+      <div class="tr-sct"><span class="sct-lab">One-tap trading</span><button type="button" class="sct-tg${sctOn ? ' on' : ''}" role="switch" aria-checked="${sctOn}" aria-label="Single click trading" id="sctTog"><span class="sct-knob"></span><i class="sct-on-t">ON</i><i class="sct-off-t">OFF</i></button>
+        ${sctOn ? `<span class="sct-step"><button type="button" data-sl="-1" aria-label="Fewer lots">&minus;</button><input id="sctLots" type="number" inputmode="decimal" step="any" min="0" value="${lotTxt}" placeholder="..." aria-label="Lots"><button type="button" data-sl="1" aria-label="More lots">+</button></span><small>${env === 'live' ? 'Live: ' : ''}a tap on Sell or Buy sends a market order at once.</small>` : ''}
         <small id="sctNote" class="sct-note">${esc(sctNote)}</small></div>
-      <div class="ck-fly"><button class="bz sell" data-q="SELL" aria-label="Sell"><span class="bz-dome"></span><span class="bz-t"><small>SELL</small><b id="ckBid">${q0 ? f(q0.bid) : '-'}</b></span></button><button class="bz buy" data-q="BUY" aria-label="Buy"><span class="bz-t"><small>BUY</small><b id="ckAsk">${q0 ? f(q0.ask) : '-'}</b></span><span class="bz-dome"></span></button></div>`;
+      <div class="ck-fly"><button class="bz sell" data-q="SELL" aria-label="Sell"><span class="bz-dome"></span><span class="bz-t"><small>Sell</small><b id="ckBid">${q0 ? f(q0.bid) : '-'}</b></span></button><button class="bz buy" data-q="BUY" aria-label="Buy"><span class="bz-t"><small>Buy</small><b id="ckAsk">${q0 ? f(q0.ask) : '-'}</b></span><span class="bz-dome"></span></button></div>`;
     d.querySelector('#sctTog').onclick = () => sctToggle();
     const sl = d.querySelector('#sctLots'); if (sl) { sl.oninput = () => { const v = parseFloat(sl.value); if (v > 0) sctSet(v); }; sl.onchange = () => { sl.value = sctSet(parseFloat(sl.value)) ?? ''; }; }   // saved as you type, kept within the symbol's limits when you leave the field
     d.querySelectorAll('[data-sl]').forEach((b) => b.onclick = () => sctStep(Number(b.dataset.sl)));
@@ -430,17 +430,17 @@ const Station = (() => {
     if (d.quote && !quotes[ins.id]) quotes[ins.id] = d.quote;
     const fmt = (p) => fx(p, d.digits), stepP = Math.pow(10, -(d.digits > 1 ? d.digits - 1 : 1));
     const row = (id, lab, sub, val, ph, extra = '') => `<label class="st-f"><span>${lab}<small>${sub}</small></span><span class="ck-in"><input id="${id}" type="number" inputmode="decimal" step="${stepP}" value="${val ?? ''}"${ph ? ` placeholder="${ph}"` : ''}>${extra}</span></label>`;
-    dash.innerHTML = `<div class="ck-con"><div class="ck-ch"><div class="ck-sides"><button class="ck-sd sell${tk.side === 'SELL' ? ' on' : ''}" data-side="SELL">SELL</button><button class="ck-sd buy${tk.side === 'BUY' ? ' on' : ''}" data-side="BUY">BUY</button></div><small class="ck-spr" id="tkSpr"></small><button class="ck-abort" id="tkAbort">ABORT</button></div>
-      <div class="pills st-type" role="group" aria-label="Order type">${['market', 'limit', 'stop'].map((t) => `<button data-ty="${t}" class="${tk.type === t ? 'on' : ''}">${t.toUpperCase()}</button>`).join('')}</div>
-      <div id="tkPriceRow"${tk.type === 'market' ? ' hidden' : ''}>${row('tkPrice', 'PRICE', 'where the order waits (or drag the flag)', tk.price, '')}</div>
-      <label class="st-f"><span>VOLUME (LOTS)<small id="tkUnits"></small></span><span class="st-stp"><button type="button" data-l="-1" aria-label="Less">&minus;</button><input id="tkLots" type="number" inputmode="decimal" step="${d.stepLots}" value="${tk.lots}"><button type="button" data-l="1" aria-label="More">+</button></span></label>
-      ${row('tkSl', 'STOP LOSS', 'drag the SL flag, or type', tk.sl, 'none', '<button type="button" class="ck-set" data-set="sl">SET</button><button type="button" class="ck-x" data-clr="sl" aria-label="Clear">&times;</button>')}
-      ${row('tkTp', 'TAKE PROFIT', 'drag the TP flag, or type', tk.tp, 'none', '<button type="button" class="ck-set" data-set="tp">SET</button><button type="button" class="ck-x" data-clr="tp" aria-label="Clear">&times;</button>')}
+    dash.innerHTML = `<div class="ck-con"><div class="ck-ch"><div class="ck-sides"><button class="ck-sd sell${tk.side === 'SELL' ? ' on' : ''}" data-side="SELL">Sell</button><button class="ck-sd buy${tk.side === 'BUY' ? ' on' : ''}" data-side="BUY">Buy</button></div><small class="ck-spr" id="tkSpr"></small><button class="ck-abort" id="tkAbort">Cancel</button></div>
+      <div class="pills st-type" role="group" aria-label="Order type">${['market', 'limit', 'stop'].map((t) => `<button data-ty="${t}" class="${tk.type === t ? 'on' : ''}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
+      <div id="tkPriceRow"${tk.type === 'market' ? ' hidden' : ''}>${row('tkPrice', 'Price', 'Where the order waits, or drag the flag', tk.price, '')}</div>
+      <label class="st-f"><span>Volume (lots)<small id="tkUnits"></small></span><span class="st-stp"><button type="button" data-l="-1" aria-label="Less">&minus;</button><input id="tkLots" type="number" inputmode="decimal" step="${d.stepLots}" value="${tk.lots}"><button type="button" data-l="1" aria-label="More">+</button></span></label>
+      ${row('tkSl', 'Stop loss', 'Drag the SL flag, or type', tk.sl, 'none', '<button type="button" class="ck-set" data-set="sl">Set</button><button type="button" class="ck-x" data-clr="sl" aria-label="Clear">&times;</button>')}
+      ${row('tkTp', 'Take profit', 'Drag the TP flag, or type', tk.tp, 'none', '<button type="button" class="ck-set" data-set="tp">Set</button><button type="button" class="ck-x" data-clr="tp" aria-label="Clear">&times;</button>')}
       <div id="tkTrail"${tk.type === 'market' ? '' : ' hidden'}>
-        <label class="st-f"><span>TRAILING STOP LOSS %<small>keeps the stop x% behind the best price, once the trigger below is reached</small></span><input id="tkTsl" type="number" inputmode="decimal" step="1" min="1" value="${tk.tsl ?? ''}" placeholder="none"></label>
-        <label class="st-f"><span>TSL TRIGGER ($)<small>profit in $, e.g. 10. Empty = trails from the start</small></span><input id="tkTslAt" type="number" inputmode="decimal" step="any" min="0" value="${tk.tslAt ?? ''}" placeholder="from the start"></label>
-        <label class="st-f"><span>TRAILING TAKE PROFIT %<small>closes the trade when the price falls x% from its best, once the trigger below is reached</small></span><input id="tkTtp" type="number" inputmode="decimal" step="1" min="1" value="${tk.ttp ?? ''}" placeholder="none"></label>
-        <label class="st-f"><span>TTP TRIGGER ($)<small>profit in $, e.g. 10. Needed for a trailing take profit</small></span><input id="tkTtpAt" type="number" inputmode="decimal" step="any" min="0" value="${tk.ttpAt ?? ''}" placeholder="required"></label>
+        <label class="st-f"><span>Trailing stop loss %<small>keeps the stop x% behind the best price, once the trigger below is reached</small></span><input id="tkTsl" type="number" inputmode="decimal" step="1" min="1" value="${tk.tsl ?? ''}" placeholder="none"></label>
+        <label class="st-f"><span>TSL trigger ($)<small>profit in $, e.g. 10. Empty = trails from the start</small></span><input id="tkTslAt" type="number" inputmode="decimal" step="any" min="0" value="${tk.tslAt ?? ''}" placeholder="from the start"></label>
+        <label class="st-f"><span>Trailing take profit %<small>closes the trade when the price falls x% from its best, once the trigger below is reached</small></span><input id="tkTtp" type="number" inputmode="decimal" step="1" min="1" value="${tk.ttp ?? ''}" placeholder="none"></label>
+        <label class="st-f"><span>TTP trigger ($)<small>profit in $, e.g. 10. Needed for a trailing take profit</small></span><input id="tkTtpAt" type="number" inputmode="decimal" step="any" min="0" value="${tk.ttpAt ?? ''}" placeholder="required"></label>
         <p class="small">Kept by the server and watched every few seconds, even with the app closed. Market orders only: a limit / stop order has no trade yet.</p></div>
       <p class="small" id="tkInfo"></p><button class="btn st-send" id="tkSend"></button><p class="small">Trades from here carry the label <span class="px">bjeff-station</span> in cTrader.</p></div>`;
     const g = (id) => document.getElementById(id);
@@ -452,11 +452,11 @@ const Station = (() => {
       const tsl = num(g('tkTsl').value), ttp = num(g('tkTtp').value), tslAt = num(g('tkTslAt').value), ttpAt = num(g('tkTtpAt').value);
       if (tk.type === 'market') { if (tsl) info += `${info ? ' &middot; ' : ''}Trailing SL ${tsl}%${tslAt ? ', trigger +$' + tslAt : ' from the start'}`; if (ttp) info += `${info ? ' &middot; ' : ''}Trailing TP ${ttp}% trigger +$${ttpAt || '?'}`; }
       g('tkInfo').innerHTML = info;
-      if (q0) g('tkSpr').textContent = `SPREAD ${fmt(q0.ask - q0.bid)}`;
+      if (q0) g('tkSpr').textContent = `Spread ${fmt(q0.ask - q0.bid)}`;
       const btn = g('tkSend'), side = tk.side;
       btn.className = 'btn st-send' + (side === 'BUY' ? ' buy' : side === 'SELL' ? ' sell' : '');
       btn.disabled = !side || !canTrade() || tk.busy;
-      btn.textContent = !canTrade() ? 'READ-ONLY LINK: TRADING NOT ALLOWED' : !side ? 'PICK BUY OR SELL' : `SEND ${side} ${tk.type.toUpperCase()} ${lots} ${d.name}`;
+      btn.textContent = !canTrade() ? 'Read-only link: trading not allowed' : !side ? 'Pick buy or sell' : `${side === 'BUY' ? 'Buy' : 'Sell'} ${tk.type} ${lots} ${d.name}`;
     };
     ckRefresh = refresh;
     const read = () => { tk.lots = num(g('tkLots').value); tk.price = num(g('tkPrice').value); tk.sl = num(g('tkSl').value); tk.tp = num(g('tkTp').value); tk.tsl = num(g('tkTsl').value); tk.tslAt = num(g('tkTslAt').value); tk.ttp = num(g('tkTtp').value); tk.ttpAt = num(g('tkTtpAt').value); };
