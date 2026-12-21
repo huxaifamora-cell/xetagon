@@ -91,7 +91,7 @@ const CopyTab = (() => {
 
   // Primary nav = the bottom bar, the same PageNav Xtrader uses: Discover, Portfolio, Profile, Settings. Each section's own page is its submenu (cards for its pages).
   const NAV = [['discover', 'scope', 'Discover'], ['portfolio', 'pulse', 'My copies'], ['me', 'id', 'Master'], ['settings', 'bolt', 'Settings']];
-  const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm', 'p-symbols'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub', 'slots', 'agents', 'a-apply', 'a-desk', 'buy', 'pay', 'orders', 'payouts'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols', 'admin', 'admin-slots'] };
+  const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm', 'p-symbols'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub', 'slots', 'agents', 'a-apply', 'a-desk', 'buy', 'pay', 'orders', 'payouts'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols', 'admin', 'admin-slots', 'admin-settings'] };
   const SEC_PRE = { portfolio: ['e-', 's-', 'x-'], me: ['m-'], settings: ['set-', 'help-', 'alert-', 'sym-', 'p-'] };
   const hit = (n, list) => list.some((x) => (x.endsWith('-') ? n.startsWith(x) : n === x));
   const secOf = (n) => { const k = Object.keys(SEC_OF); return k.find((x) => SEC_OF[x].includes(n)) || k.find((x) => hit(n, SEC_PRE[x] || [])) || 'discover'; };
@@ -778,7 +778,7 @@ const CopyTab = (() => {
           + row('Alerts', 'Telegram messages', '', { go: 'alerts', chev: true }))
         + lab('Help')
         + card(row('Help and support', 'How it works, glossary, report a problem', '', { go: 'set-help', chev: true }) + row('Community', 'Telegram and social links', '', { go: 'community', chev: true }))
-        + (me.admin ? lab('Admin') + card(row('Copy engine', 'Status', '', { go: 'admin', chev: true }) + row('Agents and slots', 'Approve agents, add slots', '', { go: 'admin-slots', chev: true })) : ''),
+        + (me.admin ? lab('Admin') + card(row('Copy engine', 'Status', '', { go: 'admin', chev: true }) + row('Agents and slots', 'Approve agents, add slots', '', { go: 'admin-slots', chev: true }) + row('Owner settings', 'Switches, payouts, slots, links', '', { go: 'admin-settings', chev: true })) : ''),
       wire(root) {
         const on = (k, fn) => { const el = root.querySelector(`[data-f="${k}"]`); if (el) el.addEventListener('click', fn); };
         on('hb', () => { ls.set('bj_stn_hidebal', balHidden() ? '0' : '1'); render(); });
@@ -1516,6 +1516,35 @@ const CopyTab = (() => {
     + (x.sellersWithoutWallet ? `<div class="cs-sumr"><span>Sellers with no wallet yet</span><b>${x.sellersWithoutWallet}</b></div>` : '')
     + `<p class="cs-hint">Last check: ${x.lastRun && x.lastRun.at ? esc(new Date(x.lastRun.at).toLocaleString()) : 'not yet'}${x.lastRun && x.lastRun.note ? ' · ' + esc(x.lastRun.note) : ''}. Sellers are paid by themselves every hour, 100% of what was collected for them. Your only job: now and then withdraw Stars to TON on Fragment and send the TON to the wallet above. You get a message here when it runs low.</p>`
     + acard(x.recent.map((b) => row(`${b.sellers} seller${b.sellers === 1 ? '' : 's'} · ${stars(b.stars)} · ${tonf(b.nano)}`, `${b.status === 'sent' ? 'Sent' : 'Sending'} · ${when(b.at)}`)).join('')));
+  // ---- owner settings (settings.js): the switches and rules that used to live only in Render. Secrets and startup settings stay in Render.
+  S['admin-settings'] = { load: () => api('/api/settings/admin').catch(() => null), draw(p, x) {
+    if (!x) return { sect: 'COPY TRADING · ADMIN', title: 'Owner settings', body: '<p class="cs-empty">Not available.</p>' };
+    const ctl = (it) => {
+      const id = 'st-' + it.key;
+      if (it.type === 'bool') return `<select class="cs-in" id="${id}"><option value="1"${it.value ? ' selected' : ''}>${esc(it.onLabel || 'On')}</option><option value="0"${it.value ? '' : ' selected'}>${esc(it.offLabel || 'Off')}</option></select>`;
+      if (it.type === 'enum') return `<select class="cs-in" id="${id}">${it.options.map(([k, l]) => `<option value="${esc(k)}"${k === it.value ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+      if (it.type === 'int' || it.type === 'num') return `<input class="cs-in" id="${id}" type="number" inputmode="${it.type === 'int' ? 'numeric' : 'decimal'}" step="${it.type === 'int' ? 1 : 'any'}" value="${esc(String(it.value))}">`;
+      return `<input class="cs-in" id="${id}" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(it.placeholder || '')}" value="${esc(it.value || '')}">`;
+    };
+    const item = (it) => `<p class="cs-hint"><b>${esc(it.label)}</b>${it.unit ? ' (' + esc(it.unit) + ')' : ''}<br>${esc(it.hint)}</p>`
+      + `<div class="cs-add">${ctl(it)}<button class="cs-btn sm" data-save="${it.key}">Save</button></div>`
+      + (it.overridden ? `<div class="cs-add"><span class="cs-hint" style="flex:1">Changed here. Render has: ${esc(it.defaultShown)}</span><button class="cs-btn ghost sm" data-reset="${it.key}">Reset to Render</button></div>` : '<p class="cs-hint">Using the value from Render.</p>');
+    return { sect: 'COPY TRADING · ADMIN', title: 'Owner settings', sub: 'Changes apply at once and are saved. Reset goes back to the value in Render. Secrets and startup settings stay in Render.',
+      body: x.groups.map((g) => lab(g.title) + g.items.map(item).join('')).join('')
+        + (x.history.length ? lab('Recent changes') + acard(x.history.map((h) => row(esc(h.text), `${when(h.at)}${h.byName ? ' · ' + esc(h.byName) : ''}`)).join('')) : ''),
+      wire(root) {
+        const items = new Map(x.groups.flatMap((g) => g.items.map((i) => [i.key, i])));
+        const send = async (body) => { if (await call('/api/settings/admin', body)) { msg = 'Saved.'; await refresh(); } };
+        root.querySelectorAll('[data-save]').forEach((b) => b.onclick = () => {
+          const it = items.get(b.dataset.save), v = root.querySelector('#st-' + it.key).value, go = () => send({ key: it.key, value: v, confirm: true });
+          if (it.sensitive) ask(`Change "${it.label}"? It affects money or trading right away.`, go); else go();
+        });
+        root.querySelectorAll('[data-reset]').forEach((b) => b.onclick = () => {
+          const it = items.get(b.dataset.reset), go = () => send({ key: it.key, reset: true, confirm: true });
+          if (it.sensitive) ask(`Put "${it.label}" back to the Render value?`, go); else go();
+        });
+      } };
+  } };
   S['admin-slots'] = { load: () => api('/api/slots/admin').catch(() => null), draw(p, a) {
     if (!a) return { sect: 'COPY TRADING · ADMIN', title: 'Agents and slots', body: '<p class="cs-empty">Not available.</p>' };
     const agents = a.agents.map((x) => `<div class="cs-r cs-go" data-aid="${x.id}"><span class="cs-tx"><b>${esc(x.name || 'Agent')}${x.username ? ' @' + esc(x.username) : ''}${x.active ? '' : ' (removed)'}</b><span>id ${x.id} · ${x.balance} left · added ${x.bought} (${x.packs} pack${x.packs === 1 ? '' : 's'}) · sold ${x.sold}</span></span></div>`).join('');
