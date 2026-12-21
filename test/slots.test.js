@@ -31,6 +31,16 @@ test('pack: 1 pack of 50,000 Stars is 2,000 slots, so a slot costs the agent 25 
   for (const bad of [0, -1, 1.5, 'x', undefined]) assert.equal(l.creditPack(10, { packs: bad }).ok, false);
 });
 
+test('gift: adds to an agent\'s balance only, is logged as a gift, and needs an approved agent', () => {
+  const l = new SlotLedger();
+  assert.equal(l.gift(10, 5, 9).ok, false);                                  // not an agent yet
+  l.approveAgent(10, 9);
+  assert.equal(l.gift(10, 100, 9, 'launch').balance, 100);
+  const v = l.agentView(10); assert.deepEqual([v.balance, v.bought, v.packs], [100, 0, 0]);
+  for (const bad of [0, -1, 1.5, 'x', undefined]) assert.equal(l.gift(10, bad, 9).ok, false);
+  assert.equal(l.log[l.log.length - 1].kind, 'gift');
+});
+
 test('agent sells slots to a master; the agent cannot sell more than they hold, or to someone who is not a master', () => {
   const { slots } = world();
   slots.approveAgent(10, 9); slots.creditPack(10, { slots: 100 });
@@ -154,5 +164,34 @@ test('routes: owner approves an agent and credits a pack, the agent sells to a m
     await master('/api/copy/role', { role: 'master', headline: 'gold', approval: false });
     await owner('/api/copy/role', { role: 'follower' });
     assert.equal((await owner('/api/copy/follow', { master: 1 })).body.following.length, 1);
+  } finally { await app.stop(); }
+});
+
+test('gift: the owner gives an agent slots for free, even while payments are on; it is logged as a gift, not a sale', async () => {
+  const cfg = { botToken: TOKEN, webappUrl: '', port: 0, dbPath: ':memory:', requireAuth: true, pollSeconds: 60, derivUrls: [], derivAppId: '1', adminIds: [9], slotsEnforced: true, slotPackStars: 50000, slotPackSlots: 2000, slotMasterStars: 125, slotFollowerStars: 250, supportUrl: '',
+    paymentsEnabled: true, payOrderMinutes: 30 };
+  const sent = [], answers = [], refunds = []; let inv = 0;
+  const bot = { send(id, t) { sent.push([id, t]); return Promise.resolve(); }, stop() {}, poll() {}, setMenuButton() { return Promise.resolve(); },
+    call: async (m) => (m === 'getMyStarBalance' ? { amount: 51000, nanostar_amount: 0 } : {}),
+    createStarsInvoice: async () => `https://t.me/$route${++inv}`, answerPreCheckout: async (id, ok, why) => { answers.push([id, ok, why]); }, refundStars: async (u, c) => { refunds.push([u, c]); } };
+  const app = createApp({ cfg, store: new Store(':memory:'), deriv: { close() {} }, bot, log: quiet, background: false });
+  const port = await app.start(0), base = `http://127.0.0.1:${port}`;
+  const as = (id, name) => async (path, body) => { const r = await fetch(base + path, { method: body === undefined ? 'GET' : 'POST', headers: { 'x-telegram-init-data': login(id, name), 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  const owner = as(9, 'Owner'), agent = as(10, 'Agent'), bob = as(2, 'Bob');
+  try {
+    assert.equal(app.payments.enabled, true);
+    await owner('/api/slots/admin/agent', { agent: 10 });
+    assert.equal((await bob('/api/slots/admin/gift', { agent: 10, slots: 5 })).status, 403);              // owner only
+    assert.equal((await owner('/api/slots/admin/gift', { agent: 99, slots: 5 })).status, 400);            // not an agent
+    for (const bad of [0, -3, 1.5, 'x', undefined]) assert.equal((await owner('/api/slots/admin/gift', { agent: 10, slots: bad })).status, 400);
+    assert.equal((await owner('/api/slots/admin/pack', { agent: 10, slots: 20 })).status, 400);           // paid slots still cannot be added by hand
+    const r = await owner('/api/slots/admin/gift', { agent: 10, slots: 50, note: 'launch gift' });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.agents[0].balance, 50);
+    assert.equal((await agent('/api/slots/me')).body.agent.balance, 50);
+    assert.equal((await agent('/api/slots/me')).body.agent.bought, 0);                                    // not a purchase
+    assert.ok(r.body.recent.some((e) => e.kind === 'gift' && e.qty === 50));
+    assert.equal(app.payments.revenue.packStars, 0);                                                      // not a sale
+    assert.ok(sent.some(([id, text]) => id === 10 && /gifted/.test(text)));
   } finally { await app.stop(); }
 });
