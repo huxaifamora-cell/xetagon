@@ -106,6 +106,14 @@ export class SlotLedger {
     this.#add({ kind: 'pack', to: id, qty: n, by, note: clean(note, SLOT_LIMITS.note) }); this.#changed();
     return { ok: true, balance: a.balance, credited: n };
   }
+  // The owner gives an agent slots for free (a gift or a promotion). It works whether payments are on or off, only adds to the
+  // balance, and is logged as a gift. It is not a purchase: "bought" and "packs" stay as they are, and it is not counted as sales.
+  gift(id, qty, by, note = '') {
+    const a = this.agents.get(id); if (!a || !a.active) return fail('Approve that person as an Authorized Agent first.');
+    const n = qtyOf(qty); if (!Number.isInteger(n) || n < 1 || n > SLOT_LIMITS.qtyMax) return fail(`Enter a number of slots between 1 and ${SLOT_LIMITS.qtyMax}.`);
+    a.balance += n; this.#add({ kind: 'gift', to: id, qty: n, by, note: clean(note, SLOT_LIMITS.note) }); this.#changed();
+    return { ok: true, balance: a.balance, gifted: n };
+  }
   // The owner corrects an agent's balance (a mistake, a refund). Negative takes slots away; it never goes below zero.
   adjust(id, delta, by, note = '') {
     const a = this.agents.get(id); if (!a) return fail('That person is not an Authorized Agent.');

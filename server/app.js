@@ -629,6 +629,13 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
       if (!r.already) dm(a, b.active === false ? 'You are no longer an Authorized Agent on XETAGON.' : 'You are now an Authorized Agent on XETAGON. Open the Copy tab (Profile, Slots) to see your agent desk. Your slots are added when your pack payment is confirmed.');
       return json(res, 200, slotsAdmin());
     }
+    if (path === '/api/slots/admin/gift') {                          // owner only: free slots for an agent. Allowed while payments are on; logged as a gift, not a sale
+      if (a === null) return bad('Enter the Telegram id of the agent.');
+      const r = slots.gift(a, b.slots, user.id, b.note);
+      if (!r.ok) return bad(r.reason);
+      dm(a, `${r.gifted} slot${r.gifted === 1 ? ' was' : 's were'} gifted to your agent desk. You now have ${r.balance}.`);
+      return json(res, 200, slotsAdmin());
+    }
     if ((path === '/api/slots/admin/pack' || path === '/api/slots/admin/adjust') && payments && payments.enabled) return bad('Slots are added automatically when the agent pays. Nothing is added or corrected by hand while payments are on.');
     if (path === '/api/slots/admin/pack') {                          // credit slots after the agent paid for a pack (only when payments are off)
       if (a === null) return bad('Enter the Telegram id of the agent.');
