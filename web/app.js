@@ -319,7 +319,7 @@ function cards(s, d) {
 }
 // Zone colours avoid the candle colours (green up, red-orange down) and the cyan live-price line.
 // TradingView look: dark navy canvas, faint grid, teal / red candles with wicks in the body colour, muted axis text.
-const TV = { bg: '#000000', grid: '#2A2E39', text: '#B2B5BE', dim: '#787B86', up: '#089981', dn: '#F23645', panel: '#1D3E32', panelBg: 'rgba(8,17,12,.45)', tick: '#45967A', scale: '#8FA399', tag: '#5DCAA5', tagTxt: '#0B1F17', upTxt: '#26A69A', dnTxt: '#EF5350' };
+const TV = { bg: '#0B0A12', grid: 'rgba(255,255,255,.06)', text: '#A39DBD', dim: '#6F6890', up: '#00C853', dn: '#F0443C', panel: 'rgba(139,92,246,.28)', panelBg: 'rgba(139,92,246,.05)', tick: '#6B628F', scale: '#9A93B5', tag: '#A78BFA', tagTxt: '#0B0A12', upTxt: '#34D399', dnTxt: '#F87171' };
 const TONE = { s: '#8A94A6', o: '#FFFFFF', k: '#8DC3FF', qml: '#A9B1BD', pending: '#5d6875', dead: '#FFFFFF', adv: '#E3C16A', adv2: '#4A7CFF', dis: '#F5D547', bos: '#9AA3B2', rcl: '#69F0AE' };   // dis = disruption POI, yellowish
 // Which overlays each timeframe shows (everything else is hidden, not deleted: the engine still computes and alerts on it).
 //  H4: BOS lines.  H1: inducement, disruption, key level POI, QML POI.  M5: key level POI with its 50% POI, the QML POI, and the bjeff zone.
@@ -394,10 +394,10 @@ function fsDockBuild(box, o) {
     const ae = document.activeElement; if (ae && ae.classList && ae.classList.contains('fsl') && dock.contains(ae)) return;   // the lots are being typed: do not rebuild the dock under the keyboard
     const h = dock.offsetHeight, q = o.quote(), sc = o.sct ? o.sct() : null;
     dock.innerHTML = `<div class="fspills"><button type="button" class="fspill" data-fs="bz" aria-pressed="${fsBuzz}">${fsBuzz ? 'Hide' : 'Show'} buy / sell</button>`
-      + (sc ? `<span class="fspill fssw">1-click<button type="button" class="sct-tg${sc.on ? ' on' : ''}" role="switch" aria-checked="${!!sc.on}" aria-label="1-click trading" data-fs="sct"><span class="sct-knob"></span><i class="sct-on-t">ON</i><i class="sct-off-t">OFF</i></button></span>` : '')
+      + (sc ? `<span class="fspill fssw">One-tap<button type="button" class="sct-tg${sc.on ? ' on' : ''}" role="switch" aria-checked="${!!sc.on}" aria-label="One-tap trading" data-fs="sct"><span class="sct-knob"></span><i class="sct-on-t">ON</i><i class="sct-off-t">OFF</i></button></span>` : '')
       + (sc && sc.on && sc.lots ? `<span class="fspill fsstep"><button type="button" data-fsl="-1" aria-label="Fewer lots">&minus;</button><input class="fsl" type="number" inputmode="decimal" step="any" min="0" value="${esc(sc.lots)}" aria-label="Lots"><button type="button" data-fsl="1" aria-label="More lots">+</button></span>` : '') + '</div>'
       + (sc && sc.note ? `<p class="small st-ro">${esc(sc.note)}</p>` : '')
-      + (!fsBuzz ? '' : q.msg ? `<p class="small st-ro">${esc(q.msg)}${/Link your cTrader/.test(q.msg) ? ' <button class="btn sm ghost" data-ctlink>LINK CTRADER</button>' : ''}</p>`
+      + (!fsBuzz ? '' : q.msg ? `<p class="small st-ro">${esc(q.msg)}${/Link your cTrader/.test(q.msg) ? ' <button class="btn sm ghost" data-ctlink>Link cTrader</button>' : ''}</p>`
         : `<div class="ck-fly"><button type="button" class="bz sell" data-fsq="SELL" aria-label="Sell"><span class="bz-dome"></span><span class="bz-t"><small>SELL</small><b id="fsBid">${q.bid}</b></span></button><button type="button" class="bz buy" data-fsq="BUY" aria-label="Buy"><span class="bz-t"><small>BUY</small><b id="fsAsk">${q.ask}</b></span><span class="bz-dome"></span></button></div>`);
     dock.querySelector('[data-fs="bz"]').onclick = () => { fsBuzz = !fsBuzz; try { localStorage.setItem('bj_stn_fsbz', fsBuzz ? '1' : '0'); } catch { /* blocked */ } draw(); };
     const sb = dock.querySelector('[data-fs="sct"]'); if (sb) sb.onclick = () => { sc.toggle(!sc.on); draw(); };
@@ -521,7 +521,7 @@ function chart(cv, s, tf, name) {
   cv.style.touchAction = full ? 'none' : 'pan-y';                                   // full screen: the chart owns every touch. Otherwise an up / down swipe scrolls the page; sideways drags and pinch still go to the chart
   const W = cv.clientWidth, wide = W >= 600;                                        // desktop: bigger text and a taller chart
   const dpr = Math.max(window.devicePixelRatio || 1, 2), Hh = full ? fsHeight(box) : wide ? 440 : 340;   // always draw at 2x or more, so a normal desktop screen is as sharp as a phone
-  const FS = wide ? 13 : 11, MONO = '"JetBrains Mono", ui-monospace, monospace';
+  const FS = wide ? 13 : 11, MONO = 'Inter, system-ui, -apple-system, sans-serif';
   cv.style.height = Hh + 'px'; cv.width = W * dpr; cv.height = Hh * dpr;
   const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, Hh);   // no background fill: the chart is see-through like the radar scope, the dark plate behind it (CSS) shows
   const all = s.candles[tf] || []; if (!all.length) return;
@@ -585,8 +585,8 @@ function chart(cv, s, tf, name) {
     g.textAlign = 'left'; g.font = `${FS}px ${MONO}`; }
   // PRICE BOX: a square-cornered column with a thin teal border and a darker fill. It is painted FIRST, under the zones, lines and labels, so it can never cover them.
   const px0 = axisX, pw = listW - 2, py0 = Math.max(2, TOP - 6), ph = Hh - 14 - py0;
-  g.fillStyle = TV.panelBg; g.fillRect(px0, py0, pw, ph);
-  g.strokeStyle = TV.panel; g.lineWidth = 1; g.strokeRect(px0 + .5, py0 + .5, pw - 1, ph - 1);
+  g.fillStyle = TV.panelBg; g.beginPath(); if (g.roundRect) g.roundRect(px0, py0, pw, ph, 10); else g.rect(px0, py0, pw, ph); g.fill();
+  g.strokeStyle = TV.panel; g.lineWidth = 1; g.beginPath(); if (g.roundRect) g.roundRect(px0 + .5, py0 + .5, pw - 1, ph - 1, 10); else g.rect(px0 + .5, py0 + .5, pw - 1, ph - 1); g.stroke();
   const labels = [];
   ov.forEach(o => {
     const col = TONE[o.tone] || '#888';
@@ -610,7 +610,7 @@ function chart(cv, s, tf, name) {
   cs.forEach((c, i) => {
     const x = i * step + step / 2, up = c[4] >= c[1], col = up ? TV.up : TV.dn;
     g.strokeStyle = col; g.fillStyle = col; g.beginPath(); g.moveTo(x, Y(c[2])); g.lineTo(x, Y(c[3])); g.stroke();
-    const y1 = Y(Math.max(c[1], c[4])), y2 = Y(Math.min(c[1], c[4])); g.fillRect(x - step * .3, y1, step * .6, Math.max(1, y2 - y1));
+    const y1 = Y(Math.max(c[1], c[4])), y2 = Y(Math.min(c[1], c[4])); if (g.roundRect && step > 7) { g.beginPath(); g.roundRect(x - step * .3, y1, step * .6, Math.max(1, y2 - y1), Math.min(2, step * .12)); g.fill(); } else g.fillRect(x - step * .3, y1, step * .6, Math.max(1, y2 - y1));
     solid.push({ x: x - step * .3 - 1, w: step * .6 + 2, y: Y(c[2]) - 1, h: Y(c[3]) - Y(c[2]) + 2 });
   });
   // swing tags: HH / LH sit above their candle, HL / LL below it
@@ -627,12 +627,12 @@ function chart(cv, s, tf, name) {
   // title tag: symbol name and timeframe, top left
   if (hdr) taken.push({ x: 0, y: 0, w: hdr.right + 8 + (showTr ? trW + 6 : 0), h: hdr.bot + 2 });
   { const r = { x: 4, y: 4, w: titleW, h: TH }; if (!hdr) taken.push(r);
-    if (!hdr) { g.fillStyle = 'rgba(0,0,0,.92)'; g.strokeStyle = TV.grid; g.beginPath(); g.roundRect ? g.roundRect(r.x, r.y, r.w, r.h, 3) : g.rect(r.x, r.y, r.w, r.h); g.fill(); g.stroke();
+    if (!hdr) { g.fillStyle = 'rgba(0,0,0,.92)'; g.strokeStyle = TV.grid; g.beginPath(); g.roundRect ? g.roundRect(r.x, r.y, r.w, r.h, 8) : g.rect(r.x, r.y, r.w, r.h); g.fill(); g.stroke();
     g.fillStyle = '#D1D4DC'; g.font = `700 ${FS + 1}px ${MONO}`; g.textBaseline = 'middle'; g.fillText(titleTxt, r.x + 7, r.y + r.h / 2 + .5); }
     g.font = `700 ${FS + 1}px ${MONO}`; g.textBaseline = 'middle';
     // H1 trend badge (SMC), right after the title tag: green = uptrend, red = downtrend, grey = no valid trend yet
     if (showTr) { const t = hdr ? { x: hdr.right + 6, y: hdr.top + (hdr.bot - hdr.top - TH) / 2, w: trW, h: TH } : { x: r.x + r.w + 6, y: 4, w: trW, h: TH }; taken.push(t);
-    g.fillStyle = 'rgba(0,0,0,.92)'; g.strokeStyle = trCol; g.lineWidth = 1.5; g.beginPath(); g.roundRect ? g.roundRect(t.x, t.y, t.w, t.h, 3) : g.rect(t.x, t.y, t.w, t.h); g.fill(); g.stroke(); g.lineWidth = 1;
+    g.fillStyle = 'rgba(0,0,0,.92)'; g.strokeStyle = trCol; g.lineWidth = 1.5; g.beginPath(); g.roundRect ? g.roundRect(t.x, t.y, t.w, t.h, 8) : g.rect(t.x, t.y, t.w, t.h); g.fill(); g.stroke(); g.lineWidth = 1;
     g.fillStyle = trCol; g.fillText(trTxt, t.x + 7, t.y + t.h / 2 + .5); }
     g.textBaseline = 'alphabetic'; g.font = `${FS}px ${MONO}`; }
   if (ovl) { const E = { marks: new Set(marks.map(o => o.t + '|' + o.label)), W, Hh, FS, LH, TH, MONO, plotW, axisX, step, ivl, cs0: cs[0][0], lo, hi, TOP, tf, taken, tw, Y, digits: s.digits ?? 3, price: s.price, last: cs[cs.length - 1][4], atr: s.atr,
@@ -676,7 +676,7 @@ function chart(cv, s, tf, name) {
     }
     if (l.live) {                                                                // last price: mint arrow tag, tip out of the column, body to its right border
       const mint = true, ar = 5, cyy = r.y + r.h / 2;                           // always the same tag: white, dark text (it no longer follows the candle colour)
-      g.fillStyle = '#FFFFFF'; g.beginPath(); g.moveTo(r.x, cyy); g.lineTo(r.x + ar, r.y); g.lineTo(W, r.y); g.lineTo(W, r.y + r.h); g.lineTo(r.x + ar, r.y + r.h); g.closePath(); g.fill();
+      g.fillStyle = '#FFFFFF'; g.beginPath(); if (g.roundRect) g.roundRect(r.x + 1, r.y, W - r.x - 1, r.h, 6); else g.rect(r.x + 1, r.y, W - r.x - 1, r.h); g.fill();
       g.fillStyle = TV.tagTxt; g.font = `600 ${AF}px ${MONO}`; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(l.text, W - 3, cyy + .5); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.font = `${FS}px ${MONO}`; return; }
     // labels have no background: just text in the colour of what they name
     g.fillStyle = l.col; g.font = `600 ${FS}px ${MONO}`; g.textBaseline = 'middle'; g.fillText(l.text, r.x + 5, r.y + r.h / 2 + .5); g.textBaseline = 'alphabetic'; g.font = `${FS}px ${MONO}`;
