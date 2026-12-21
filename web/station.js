@@ -60,7 +60,7 @@ const Station = (() => {
   const tell = (t) => { flashMsg = t; const el = document.getElementById('stMsg'); if (el) { el.textContent = t; el.style.display = t ? '' : 'none'; } };
   const acctRow = () => { const a = ((st && st.accounts) || []).filter((x) => x.live === (env === 'live')); return a.find((x) => String(x.id) === String(acct)) || a[0] || null; };
   const canTrade = () => !!(st && st.canTrade);
-  const unlinked = () => `<div class="card st-empty"><h4>Not linked</h4><p class="small">Link your cTrader account to use Xtrader. You sign in on cTrader's own page. To place trades, link with the trading permission.</p><div class="row"><button class="btn" data-ctlink>LINK CTRADER</button></div></div>`;
+  const unlinked = () => `<div class="card st-empty"><h4>Not linked</h4><p class="small">Link your cTrader account to use Xtrader. You sign in on cTrader's own page. To place trades, link with the trading permission.</p><div class="row"><button class="btn" data-ctlink>Link cTrader</button></div></div>`;
   const wireGo = (root) => root.querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go(b.dataset.go));
 
   // ---- Back (Telegram's button, the browser / phone Back): inside the order ticket, picker or Ops sub-screens it steps back one screen; on any of the four Xtrader tabs it returns to Home.
@@ -85,7 +85,7 @@ const Station = (() => {
     el.innerHTML = `<span class="st-env${live ? ' live' : ''}">${ENV_ICON[live ? 'live' : 'demo']}${live ? 'Live Account' : 'Demo Account'}</span>
       <div class="st-who">${st && st.linked ? (a ? `<b>${esc(a.broker || 'cTrader')} &middot; ${esc(a.login)}</b>${a.balance === undefined || tabk === 'intel' ? '' : `<span class="px">${balTxt(a.balance) + (a.currency ? ' ' + esc(a.currency) : '')}</span>`}` : `<span class="mut">no ${env} account on this login</span>`) : '<span class="mut">not linked</span>'}</div>
       ${many.length > 1 ? `<select id="stAcctSel" aria-label="Account">${many.map((x) => `<option value="${x.id}"${String(x.id) === String(acct || (a && a.id)) ? ' selected' : ''}>${esc(x.login)}</option>`).join('')}</select>` : ''}
-      ${live ? `<p class="st-warn">${st && st.mode === 'live' ? 'LIVE ACCOUNT: orders use real money.' : 'LIVE is view-only here: this server only allows trading on demo.'}</p>` : ''}`;
+      ${live ? `<p class="st-warn">${st && st.mode === 'live' ? 'Live account: orders use real money.' : 'LIVE is view-only here: this server only allows trading on demo.'}</p>` : ''}`;
     wireAcctSel(el.querySelector('#stAcctSel'));
   }
   function wireAcctSel(sel) { if (sel) sel.onchange = () => { acct = sel.value; tk = null; list = null; ops = null; hist = null; prof = null; intel = null; quotes = {}; go(tabk); }; }
@@ -146,16 +146,17 @@ const Station = (() => {
     return `<g class="hx" ${attr}><title>${esc(name)}</title><polygon points="${hexPts(cx, cy, R)}" fill="${col}" fill-opacity="${op}" stroke="${col}" stroke-width="1.5" stroke-linejoin="round"/>${ln.map((l, k) => `<text x="${cx.toFixed(1)}" y="${(top + k * 13).toFixed(1)}" class="hx-n" style="font-size:${fs}px">${esc(l)}</text>`).join('')}${count === null ? '' : `<text x="${cx.toFixed(1)}" y="${(cy + (ln.length === 2 ? 17 : 12)).toFixed(1)}" class="hx-c">${count}</text>`}${ready ? `<circle class="hx-r" cx="${(cx + R * .6).toFixed(1)}" cy="${(cy - R * .6).toFixed(1)}" r="5"/>` : ''}</g>`;
   };
   // hexGrid: the honeycomb used at every level (categories, then the sub-categories of the chosen category): three to a row, every second row shifted half a hex.
-  const hexGrid = (items, colOf, aria, attrOf) => { const rows = Math.ceil(items.length / 3), H = 56 + (rows - 1) * 76 + 56; return `<svg class="hx-svg" viewBox="0 0 380 ${H}" role="group" aria-label="${esc(aria)}">${items.map((it, i) => hexG(77 + (i % 3) * 90 + (Math.floor(i / 3) % 2 ? 45 : 0), 56 + Math.floor(i / 3) * 76, 43, colOf(i), it.name, it.count, .22, attrOf(it, i), it.ready)).join('')}</svg>`; };
+  const CATC = ['#A78BFA', '#38BDF8', '#34D399', '#F472B6', '#FBBF24', '#60A5FA', '#FB7185', '#2DD4BF'];
+  const hexGrid = (items, colOf, aria, attrOf) => `<div class="cat-grid" role="group" aria-label="${esc(aria)}">${items.map((it, i) => `<button type="button" class="hx cat" ${attrOf(it)} style="--ac:${CATC[i % CATC.length]}"><span class="cat-ic">${esc(String(it.name).trim().slice(0, 2).toUpperCase())}</span><b>${esc(it.name)}</b><small>${it.count} instrument${it.count === 1 ? '' : 's'}</small>${it.ready ? '<i class="cat-dot" title="The bot has a setup ready"></i>' : ''}</button>`).join('')}</div>`;
   async function drawArsenal(my) {
     await ensureList(); if (my !== seq || !alive()) return;
     const groups = [...new Set(list.symbols.map((s) => s.group || 'Other'))].sort();
     const chip = (k, t) => `<button class="${grp === k ? 'on' : ''}" data-g="${esc(k)}">${t}</button>`;
     body().innerHTML = `${picking ? `<div class="st-bar"><button class="st-back" id="stBk" aria-label="Back">${svg('back')}</button><b>Add instruments</b></div>` : ''}
-      ${list.shared ? '<p class="small st-ro">Browsing every cTrader instrument. Link your cTrader account to see live prices, open charts and trade. <button class="btn sm ghost" data-ctlink>LINK CTRADER</button></p>' : ''}
+      ${list.shared ? '<p class="small st-ro">Browsing every cTrader instrument. Link your cTrader account to see live prices, open charts and trade. <button class="btn sm ghost" data-ctlink>Link cTrader</button></p>' : ''}
       ${(!list.shared && !canTrade() && !picking) ? '<p class="small st-ro">Read-only link: you can look at prices, but not trade. Allow trading in Service profile.</p>' : ''}
       <div class="wlsearch"><input id="stQ" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search ${list.symbols.length} instruments (EURUSD, gold, V75)" value="${esc(q)}"></div>
-      <div class="pills st-chips" id="stGroups">${chip('all', 'ALL')}${chip('fav', '&#9733;')}</div><div id="stTop"></div><div class="st-subs2" id="stSubs"></div><div id="stList"></div>`;
+      <div class="pills st-chips" id="stGroups">${chip('all', 'All')}${chip('fav', '&#9733;')}</div><div id="stTop"></div><div class="st-subs2" id="stSubs"></div><div id="stList"></div>`;
     const readyIn = (g) => list.symbols.some((s) => (s.group || 'Other') === g && (list.bot || {})[s.id] && list.bot[s.id].status === 'ready');
     const mode = () => { if (q.trim() || grp === 'fav') return 'list'; if (grp === 'all') return 'grid'; return (sub === 'all' && !allSel && subsOf().length >= 2) ? 'subs' : 'list'; };   // grid: categories > subs: the sub-categories of the category > list: the instruments
     const drawTop = () => {
@@ -169,7 +170,7 @@ const Station = (() => {
         const subs = subsOf(), col = HXC[groups.indexOf(grp) % HXC.length];
         el.innerHTML = `<div class="st-bar"><button class="st-back" id="stUp" aria-label="Back">${svg('back')}</button><b>${esc(grp)}</b></div>`
           + hexGrid(subs.map(([k, c]) => ({ name: k, count: c, ready: list.symbols.some((s) => (s.group || 'Other') === grp && (s.sub || 'Other') === k && (list.bot || {})[s.id] && list.bot[s.id].status === 'ready') })), (i) => subCol(grp, subs[i][0]), grp + ' sub-categories', (it) => `data-k="${esc(it.name)}"`)
-          + `<p class="small st-hxk">Tap a sub-category to see its instruments.</p><div class="row"><button class="btn sm ghost" id="stAllSub">ALL ${esc(grp.toUpperCase())}</button></div>`;
+          + `<p class="small st-hxk">Tap a sub-category to see its instruments.</p><div class="row"><button class="btn sm ghost" id="stAllSub">All ${esc(grp)}</button></div>`;
         document.getElementById('stUp').onclick = () => { grp = 'all'; sub = 'all'; allSel = false; paint(); };
         el.querySelectorAll('.hx').forEach((h) => h.onclick = () => { sub = h.dataset.k; paint(); });
         document.getElementById('stAllSub').onclick = () => { allSel = true; paint(); };
@@ -506,22 +507,28 @@ const Station = (() => {
   // The fuel gauge itself (dial, needle, odometer) lives in gauge.js, shared with Copy trading.
   const { GC, gexe, milo, gauge, swing } = Gauge;
   const edHtml = (p) => ed.mode === 'close'
-    ? `<div class="st-ed"><label class="st-f"><span>CLOSE LOTS<small>of ${p.lots}</small></span><input id="edLots" type="number" inputmode="decimal" step="any" value="${p.lots}"></label><div class="st-fuel"><i id="edBar" style="width:100%"></i></div><div class="row"><button class="btn sm danger" id="edGo">CLOSE NOW</button><button class="btn sm ghost" id="edNo">CANCEL</button></div></div>`
-    : `<div class="st-ed"><label class="st-f"><span>STOP LOSS<small>empty = none</small></span><input id="edSl" type="number" inputmode="decimal" step="any" value="${p.sl ?? ''}"></label><label class="st-f"><span>TAKE PROFIT<small>empty = none</small></span><input id="edTp" type="number" inputmode="decimal" step="any" value="${p.tp ?? ''}"></label><div class="row"><button class="btn sm" id="edGo">SAVE</button><button class="btn sm ghost" id="edNo">CANCEL</button></div></div>`;
-  const ordEd = (o) => `<div class="st-ed"><label class="st-f"><span>PRICE</span><input id="edPx" type="number" inputmode="decimal" step="any" value="${o.price ?? ''}"></label><label class="st-f"><span>STOP LOSS</span><input id="edSl" type="number" inputmode="decimal" step="any" value="${o.sl ?? ''}"></label><label class="st-f"><span>TAKE PROFIT</span><input id="edTp" type="number" inputmode="decimal" step="any" value="${o.tp ?? ''}"></label><div class="row"><button class="btn sm" id="edGo">SAVE</button><button class="btn sm ghost" id="edNo">CANCEL</button></div></div>`;
+    ? `<div class="st-ed"><label class="st-f"><span>Close lots<small>of ${p.lots}</small></span><input id="edLots" type="number" inputmode="decimal" step="any" value="${p.lots}"></label><div class="st-fuel"><i id="edBar" style="width:100%"></i></div><div class="row"><button class="btn sm danger" id="edGo">Close now</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`
+    : `<div class="st-ed"><label class="st-f"><span>Stop loss<small>Empty = none</small></span><input id="edSl" type="number" inputmode="decimal" step="any" value="${p.sl ?? ''}"></label><label class="st-f"><span>Take profit<small>Empty = none</small></span><input id="edTp" type="number" inputmode="decimal" step="any" value="${p.tp ?? ''}"></label><div class="row"><button class="btn sm" id="edGo">Save</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`;
+  const ordEd = (o) => `<div class="st-ed"><label class="st-f"><span>Price</span><input id="edPx" type="number" inputmode="decimal" step="any" value="${o.price ?? ''}"></label><label class="st-f"><span>Stop loss</span><input id="edSl" type="number" inputmode="decimal" step="any" value="${o.sl ?? ''}"></label><label class="st-f"><span>Take profit</span><input id="edTp" type="number" inputmode="decimal" step="any" value="${o.tp ?? ''}"></label><div class="row"><button class="btn sm" id="edGo">Save</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`;
   const isSel = (id) => opSel !== null && String(opSel) === String(id);
+  // Position card bar: stop loss at one end, take profit at the other, a tick where it opened and a dot at the live price.
+  const rBar = (o) => { const a = Number(o.sl), b = Number(o.tp), pr = Number(o.price), en = Number(o.entry);
+    if (!(a > 0) || !(b > 0) || !(pr > 0)) return '<div class="rbar none" aria-hidden="true"><small>No stop loss or take profit set</small></div>';
+    const lo = Math.min(a, b), sp = Math.abs(a - b) || 1, at = (v) => Math.max(0, Math.min(100, ((v - lo) / sp) * 100)), slLow = a < b;
+    return `<div class="rbar ${slLow ? 'slLow' : 'tpLow'}" data-lo="${lo}" data-sp="${sp}" aria-hidden="true"><span class="rb-trk"></span><em class="rb-l">${slLow ? 'SL' : 'TP'}</em><em class="rb-r">${slLow ? 'TP' : 'SL'}</em>${en > 0 ? `<u class="rb-e" style="left:${at(en)}%"></u>` : ''}<u class="rb-n ${o.pnl >= 0 ? 'up' : 'down'}" data-rn style="left:${at(pr)}%"></u></div>`; };
+  const hBar = (o, mx) => `<div class="hbar" aria-hidden="true"><i class="${Number(o.pnl) >= 0 ? 'up' : 'down'}" style="width:${Math.max(4, Math.round((Math.abs(Number(o.pnl) || 0) / (mx || 1)) * 100))}%"></i></div>`;
   const gCard = (o, kind, mx) => {
     const sideTag = `${kind === 'ord' ? o.type + ' ' : ''}${o.side} ${o.lots}`;
-    return `<div class="st-gc ${o.side === 'BUY' ? 'b' : 's'}${isSel(o.id) && kind !== 'his' ? ' sel' : ''}" data-gid="${kind === 'his' ? '' : o.id}" data-pid="${kind === 'pos' ? o.id : ''}" data-kind="${kind}"${kind === 'his' ? '' : ' role="button" tabindex="0"'}>${gauge(o, kind, 0, mx)}
-      <b>${esc(o.symbol)}</b>${o.copied ? '<em class="st-bot st-copy">COPY</em>' : ''}<small>${sideTag}</small>
-      ${kind === 'pos' ? `<span class="st-pl ${cls(o.pnl)}" data-pl>${o.pnl === null ? '-' : money(o.pnl)}</span>` : kind === 'ord' ? `<span class="px">${fx(o.price, o.digits)}</span><i class="st-stby">STANDBY</i>` : `<span class="st-pl ${cls(o.pnl)}">${money(o.pnl)}</span><small>${fx(o.entry, o.digits)} &rarr; ${fx(o.exit, o.digits)}</small><small>${o.time ? new Date(o.time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</small>${o.copied ? `<small class="st-from">from <b>${o.master ? esc(o.master) : 'a master trader'}</b></small>` : ''}`}</div>`;
+    return `<div class="st-gc ${o.side === 'BUY' ? 'b' : 's'}${isSel(o.id) && kind !== 'his' ? ' sel' : ''}" data-gid="${kind === 'his' ? '' : o.id}" data-pid="${kind === 'pos' ? o.id : ''}" data-kind="${kind}"${kind === 'his' ? '' : ' role="button" tabindex="0"'}>${kind === 'pos' ? rBar(o) : kind === 'his' ? hBar(o, mx) : ''}
+      <b>${esc(o.symbol)}</b>${o.copied ? '<em class="st-bot st-copy">Copy</em>' : ''}<small>${sideTag}</small>
+      ${kind === 'pos' ? `<span class="st-pl ${cls(o.pnl)}" data-pl>${o.pnl === null ? '-' : money(o.pnl)}</span>` : kind === 'ord' ? `<span class="px">${fx(o.price, o.digits)}</span><i class="st-stby">Waiting</i>` : `<span class="st-pl ${cls(o.pnl)}">${money(o.pnl)}</span><small>${fx(o.entry, o.digits)} &rarr; ${fx(o.exit, o.digits)}</small><small>${o.time ? new Date(o.time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</small>${o.copied ? `<small class="st-from">from <b>${o.master ? esc(o.master) : 'a master trader'}</b></small>` : ''}`}</div>`;
   };
-  const detPos = (p) => `<div class="st-det" data-pid="${p.id}"><div class="st-ph"><b>${esc(p.symbol)}</b><em class="st-side ${p.side === 'BUY' ? 'b' : 's'}">${p.side} ${p.lots}</em>${p.mine ? '<em class="st-bot">STATION</em>' : ''}${p.copied ? '<em class="st-bot st-copy">COPY</em>' : ''}<span class="st-pl ${cls(p.pnl)}" data-pl>${p.pnl === null ? '-' : money(p.pnl)}</span></div>${p.copied ? fromHtml(p.master) : ''}${gauge(p, 'pos', 1)}
+  const detPos = (p) => `<div class="st-det" data-pid="${p.id}"><div class="st-ph"><b>${esc(p.symbol)}</b><em class="st-side ${p.side === 'BUY' ? 'b' : 's'}">${p.side} ${p.lots}</em>${p.mine ? '<em class="st-bot">Station</em>' : ''}${p.copied ? '<em class="st-bot st-copy">Copy</em>' : ''}<span class="st-pl ${cls(p.pnl)}" data-pl>${p.pnl === null ? '-' : money(p.pnl)}</span></div>${p.copied ? fromHtml(p.master) : ''}${rBar(p)}
     <div class="st-pr small">entry <span class="px">${fx(p.entry, p.digits)}</span> &rarr; now <span class="px" data-now>${p.price === null ? '-' : fx(p.price, p.digits)}</span> &middot; SL <span class="px">${p.sl ? fx(p.sl, p.digits) : 'none'}</span> &middot; TP <span class="px">${p.tp ? fx(p.tp, p.digits) : 'none'}</span></div>
-    ${ed && ed.kind === 'pos' && String(ed.id) === String(p.id) ? edHtml(p) : `<div class="row"><button class="btn sm" data-act="mod" data-id="${p.id}">MODIFY</button><button class="btn sm danger" data-act="close" data-id="${p.id}">CLOSE</button></div>`}</div>`;
-  const detOrd = (o) => `<div class="st-det"><div class="st-ph"><b>${esc(o.symbol)}</b><em class="st-side ${o.side === 'BUY' ? 'b' : 's'}">${o.type} ${o.side} ${o.lots}</em><span class="px st-pl">${fx(o.price, o.digits)}</span></div>${gauge(o, 'ord', 1)}
+    ${ed && ed.kind === 'pos' && String(ed.id) === String(p.id) ? edHtml(p) : `<div class="row"><button class="btn sm" data-act="mod" data-id="${p.id}">Modify</button><button class="btn sm danger" data-act="close" data-id="${p.id}">Close</button></div>`}</div>`;
+  const detOrd = (o) => `<div class="st-det"><div class="st-ph"><b>${esc(o.symbol)}</b><em class="st-side ${o.side === 'BUY' ? 'b' : 's'}">${o.type} ${o.side} ${o.lots}</em><span class="px st-pl">${fx(o.price, o.digits)}</span></div>
     <div class="st-pr small">SL <span class="px">${o.sl ? fx(o.sl, o.digits) : 'none'}</span> &middot; TP <span class="px">${o.tp ? fx(o.tp, o.digits) : 'none'}</span></div>
-    ${ed && ed.kind === 'ord' && String(ed.id) === String(o.id) ? ordEd(o) : `<div class="row"><button class="btn sm" data-act="omod" data-id="${o.id}">EDIT</button><button class="btn sm danger" data-act="ocancel" data-id="${o.id}">CANCEL ORDER</button></div>`}</div>`;
+    ${ed && ed.kind === 'ord' && String(ed.id) === String(o.id) ? ordEd(o) : `<div class="row"><button class="btn sm" data-act="omod" data-id="${o.id}">Edit</button><button class="btn sm danger" data-act="ocancel" data-id="${o.id}">Cancel order</button></div>`}</div>`;
   const gGrid = (list_, kind, det, mx) => { let out = '<div class="st-gg">'; list_.forEach((o, i) => { out += gCard(o, kind, mx); if (kind !== 'his' && (i % 2 === 1 || i === list_.length - 1) && list_.slice(i - (i % 2), i + 1).some((x) => isSel(x.id))) out += det(list_.find((x) => isSel(x.id))); }); return out + '</div>'; };
   // opsTable: the Ops header as a periodic table. Every stat is an element tile (number, symbol, value, name) painted like the Markets hexes: its own colour from the HXC palette at a 22% fill with a solid outline. Positions, Orders and History are tiles too.
   // opsTable: the Ops header: READOUTS only (balance, account, P/L, margin, open), tiles to look at. The Positions / Orders / History buttons are the sub-menu bar at the bottom (showSubBar).
@@ -531,12 +538,12 @@ const Station = (() => {
     const sel = many.length > 1 ? `<select id=\"stAcctSel\" aria-label=\"Account\">${many.map((x) => `<option value=\"${x.id}\"${String(x.id) === String(acct || (a && a.id)) ? ' selected' : ''}>${esc(x.login)}</option>`).join('')}</select>` : '';
     const eye = `<button class=\"ot-eye\" id=\"opEye\" aria-pressed=\"${hideBal}\" aria-label=\"${hideBal ? 'Show balance' : 'Hide balance'}\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>${hideBal ? '<path d=\"M3 3l18 18\"/>' : ''}</svg></button>`;
     return `<div class=\"ot-grid\">`
-      + tile('01', `<b>${a && a.balance !== undefined ? balTxt(a.balance) : '-'}</b>`, 'BALANCE' + (a && a.currency ? ' &middot; ' + esc(a.currency) : ''), HXC[0], 'big', eye)
-      + tile('02', `<b>${a ? esc(a.login) : '-'}</b>${sel}`, (live ? 'LIVE' : 'DEMO') + ' &middot; ' + esc((a && a.broker) || 'cTrader'), live ? HXC[2] : HXC[1], 'wide')
-      + tile('03', `<b class=\"${cls(o.pnl)}\" id=\"opPl\">${money(o.pnl)}</b>`, 'P/L', HXC[3])
-      + tile('04', `<b>${plain(o.margin)}</b>`, 'MARGIN USED', HXC[5])
-      + tile('05', `<b>${o.positions.length}</b><span class=\"st-lamps\" id=\"opLamps\">${o.positions.map((p) => `<i class=\"${p.pnl >= 0 ? 'u' : 'd'}\"></i>`).join('')}</span>`, 'OPEN', HXC[4], 'strip' + (o.positions.length ? ' blink' : ''))
-      + `</div>${live ? `<p class=\"st-warn\">${st && st.mode === 'live' ? 'LIVE ACCOUNT: orders use real money.' : 'LIVE is view-only here: this server only allows trading on demo.'}</p>` : ''}`;
+      + tile('01', `<b>${a && a.balance !== undefined ? balTxt(a.balance) : '-'}</b>`, 'Balance' + (a && a.currency ? ' &middot; ' + esc(a.currency) : ''), HXC[0], 'big', eye)
+      + tile('02', `<b>${a ? esc(a.login) : '-'}</b>${sel}`, (live ? 'Live' : 'Demo') + ' &middot; ' + esc((a && a.broker) || 'cTrader'), live ? HXC[2] : HXC[1], 'wide')
+      + tile('03', `<b class=\"${cls(o.pnl)}\" id=\"opPl\">${money(o.pnl)}</b>`, 'Profit / loss', HXC[3])
+      + tile('04', `<b>${plain(o.margin)}</b>`, 'Margin used', HXC[5])
+      + tile('05', `<b>${o.positions.length}</b><span class=\"st-lamps\" id=\"opLamps\">${o.positions.map((p) => `<i class=\"${p.pnl >= 0 ? 'u' : 'd'}\"></i>`).join('')}</span>`, 'Open trades', HXC[4], 'strip' + (o.positions.length ? ' blink' : ''))
+      + `</div>${live ? `<p class=\"st-warn\">${st && st.mode === 'live' ? 'Live account: orders use real money.' : 'LIVE is view-only here: this server only allows trading on demo.'}</p>` : ''}`;
   };
   // Ops home: three dog tags. Positions (open count), Orders (pending count), History (last 7 days). Tap one to open its page.
   const OPS_IC = { positions: '<path d="M4 17a8 8 0 1116 0"/><path d="M12 17l4-5"/>', orders: '<rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 9h6M9 13h6M9 17h3"/>', history: '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>' };
@@ -565,13 +572,13 @@ const Station = (() => {
         const ptab = (k, t, n) => `<button data-pt=\"${k}\" class=\"${posTab === k ? 'on' : ''}\" aria-pressed=\"${posTab === k}\">${t} <span>${n}</span></button>`;
         if (!posOpen) return twoTags('data-pt', [['mine', 'My trades', me.length, `${me.length} open`, '#8FD14F', TW_IC.mine], ['copied', 'Copied trades', cp.length, `${cp.length} open`, '#E3C16A', TW_IC.copied]]);
         return ''
-          + (xs.length ? '<p class=\"small st-key\">needle = live price &middot; left end = stop loss &middot; right end = take profit &middot; white tick = entry &middot; tap a gauge</p>' : '')
-          + secHtml(copied ? 'COPIED TRADES' : 'MY TRADES', gGrid(xs, 'pos', detPos), xs.some((p) => p.pnl !== null) ? sumPl(xs) : null, copied ? 'No copied trades open.' : 'No personal trades open.', xs.length)
-          + (o.positions.length > 1 ? (opAll ? `<div class=\"row st-allrow\"><button class=\"btn sm danger\" id=\"opAll\">CONFIRM: CLOSE ALL ${o.positions.length}</button><button class=\"btn sm ghost\" id=\"opCover\">COVER</button></div>` : '<div class=\"row st-allrow\"><button class=\"btn sm st-guard\" id=\"opLift\">CLOSE ALL POSITIONS: LIFT GUARD</button></div>') : '');
+          + (xs.length ? '<p class=\"small st-key\">Bar: stop loss at one end, take profit at the other &middot; white tick = entry &middot; dot = live price &middot; tap a trade</p>' : '')
+          + secHtml(copied ? 'Copied trades' : 'My trades', gGrid(xs, 'pos', detPos), xs.some((p) => p.pnl !== null) ? sumPl(xs) : null, copied ? 'No copied trades open.' : 'No personal trades open.', xs.length)
+          + (o.positions.length > 1 ? (opAll ? `<div class=\"row st-allrow\"><button class=\"btn sm danger\" id=\"opAll\">Confirm: close all ${o.positions.length}</button><button class=\"btn sm ghost\" id=\"opCover\">Keep open</button></div>` : '<div class=\"row st-allrow\"><button class=\"btn sm st-guard\" id=\"opLift\">Close all positions</button></div>') : '');
       })();
       else if (opsTab === 'orders') inner = o.orders.length ? gGrid(o.orders, 'ord', detOrd) : '<p class="mut">No pending orders.</p>';
       else inner = hist ? histHtml() : '<p class="mut">Loading...</p>';
-      const bar = `<div class="st-bar"><button class="st-back" id="opBk" aria-label="Back">${svg('back')}</button><b>${opsTab === 'positions' ? (posOpen ? (posTab === 'copied' ? 'COPIED TRADES' : 'MY TRADES') : 'POSITIONS') : opsTab === 'history' ? (histOpen ? (histTab === 'copied' ? 'COPIED HISTORY' : 'MY HISTORY') : 'HISTORY') : 'ORDERS'}</b></div>`;
+      const bar = `<div class="st-bar"><button class="st-back" id="opBk" aria-label="Back">${svg('back')}</button><b>${opsTab === 'positions' ? (posOpen ? (posTab === 'copied' ? 'Copied trades' : 'My trades') : 'Positions') : opsTab === 'history' ? (histOpen ? (histTab === 'copied' ? 'Copied history' : 'My history') : 'History') : 'Orders'}</b></div>`;
       body().innerHTML = `${bar}${opsTab === 'positions' && posOpen ? opsTable(o) : ''}${inner}`;   // the periodic table is for the Positions pages only
       sigOf = ops.positions.map((p) => p.id + '|' + p.sl + '|' + p.tp + '|' + p.lots).join(',') + '#' + ops.orders.map((x) => x.id + '|' + x.price + '|' + x.sl + '|' + x.tp).join(',');
       wireOps(paint); wireAcctSel(document.getElementById('stAcctSel')); swing();
@@ -628,6 +635,7 @@ const Station = (() => {
         if (sig !== sigOf && !ed) return paint();
         for (const p of n.positions) {
           body().querySelectorAll(`[data-pid="${p.id}"]`).forEach((row) => { const pl = row.querySelector('[data-pl]'); if (pl) { pl.textContent = p.pnl === null ? '-' : money(p.pnl); pl.className = 'st-pl ' + cls(p.pnl); } const nw = row.querySelector('[data-now]'); if (nw) nw.textContent = p.price === null ? '-' : fx(p.price, p.digits);
+            const rb = row.querySelector('.rbar[data-sp]'); if (rb && p.price !== null) { const m = rb.querySelector('[data-rn]'), lo = Number(rb.dataset.lo), sp = Number(rb.dataset.sp); if (m && sp > 0) { m.style.left = Math.max(0, Math.min(100, ((p.price - lo) / sp) * 100)) + '%'; m.className = 'rb-n ' + (p.pnl >= 0 ? 'up' : 'down'); } }
             const nd = row.querySelector('svg.st-dial [data-n]'); if (nd) { nd.style.transform = `rotate(${(gexe(p, 'pos').t * 180).toFixed(1)}deg)`; const ln = nd.firstElementChild; if (ln) ln.setAttribute('stroke', p.pnl >= 0 ? GC.up : GC.down); const mg = row.querySelector('svg.st-dial [data-mi]'); if (mg) mg.outerHTML = milo(p, 'pos', mg.dataset.big === '1', Number(mg.dataset.cx), Number(mg.dataset.cy)); const pg = row.querySelector('[data-plg]'); if (pg) { pg.textContent = p.pnl === null ? '-' : money(p.pnl); pg.setAttribute('fill', p.pnl >= 0 ? GC.up : GC.down); } } });
         }
         const t = document.getElementById('opPl'); if (t) { t.textContent = money(n.pnl); t.className = cls(n.pnl); }
@@ -647,19 +655,14 @@ const Station = (() => {
       return `<clipPath id="${id}"><rect x="${px}" y="${y}" width="${cw}" height="${ch}"/></clipPath><g clip-path="url(#${id})"><g class="dt-dg" data-d="${c}" data-ch="${ch}">${[...Array(10).keys()].map((k) => `<text class="dt-o" x="${px + cw / 2}" y="${y + k * ch + ch / 2}" font-size="${sz}">${k}</text>`).join('')}</g></g>`; }).join('');
   }
   const odoRoll = (root) => requestAnimationFrame(() => requestAnimationFrame(() => root.querySelectorAll('.dt-dg').forEach((g) => { g.style.transform = `translateY(${-Number(g.dataset.d) * Number(g.dataset.ch)}px)`; })));
-  function tagsSvg(a, linked, liveSide) {   // liveSide: which side the tags show (the Live / Demo account page); default is the active one
-    const live = liveSide === undefined ? env === 'live' : liveSide, has = linked && a;
-    const tag = (x, y, r, inner) => `<g transform="rotate(${r} ${x + 80} ${y + 9})"><rect class="dt-tag${has ? '' : ' off'}${has && live ? ' live' : ''}" x="${x}" y="${y}" width="160" height="124" rx="20"/>${has ? `<rect class="dt-in" x="${x + 6}" y="${y + 6}" width="148" height="112" rx="15"/>` : ''}<circle class="dt-hole" cx="${x + 80}" cy="${y + 14}" r="5"/>${inner}</g>`;
-    let t1, t2;
-    if (!linked) { t1 = `<text class="dt-n" x="102" y="100" text-anchor="middle" font-size="14">NOT LINKED</text>`; t2 = `<text class="dt-n" x="280" y="104" text-anchor="middle" font-size="26">-</text>`; }
-    else if (!a) { t1 = `<text class="dt-n" x="102" y="96" text-anchor="middle" font-size="14">NO ${live ? 'LIVE' : 'DEMO'}</text><text class="dt-n" x="102" y="114" text-anchor="middle" font-size="12">ACCOUNT</text>`; t2 = `<text class="dt-n" x="280" y="104" text-anchor="middle" font-size="26">-</text>`; }
-    else {
-      const bal = plain(a.balance === undefined ? 0 : a.balance), cw = Math.min(14.5, 128 / bal.length), sz = Math.round(cw * 1.5);
-      const trade = canTrade(), broker = String(a.broker || 'cTrader').toUpperCase().slice(0, 12), lg = String(a.login);
-      t1 = `<rect class="dt-rb ${trade ? 'tr' : 'ro'}" x="36" y="62" width="132" height="18" rx="3"/><text class="dt-rt" x="102" y="71.5" text-anchor="middle">${trade ? 'TRADING' : 'READ-ONLY'}</text><text class="dt-l" x="36" y="104">BROKER</text><text class="dt-b" x="36" y="126" font-size="${broker.length > 9 ? 16 : 20}">${esc(broker)}</text><text class="dt-w" x="36" y="148" font-size="12">LOGIN ${esc(lg)}</text>`;
-      t2 = `<rect class="dt-rb ${live ? 'lv' : 'dm'}" x="214" y="66" width="132" height="18" rx="3"/><text class="dt-rt w" x="280" y="75.5" text-anchor="middle">${live ? 'LIVE' : 'DEMO'}</text><text class="dt-l" x="216" y="108">BALANCE</text><g id="prOdo">${hideBal ? '<text class="dt-o" x="280" y="130" font-size="26" text-anchor="middle">\u2022\u2022\u2022\u2022\u2022\u2022</text>' : odoSvg(bal, 216, 116, 28, cw, sz)}</g><text class="dt-l" x="216" y="158" font-size="12">${a.currency ? esc(a.currency) : ''}</text>`;
-    }
-    return `<svg class="dt-svg" viewBox="0 0 380 176" role="img" aria-label="Account cards"><path class="dt-chain" d="M100 6 Q190 52 280 6"/>${tag(22, 34, -4, t1)}${tag(200, 38, 3, t2)}</svg>`;
+  function tagsSvg(a, linked, liveSide) {   // the account card (was the dog tags)
+    const live = liveSide === undefined ? env === 'live' : liveSide;
+    if (!linked) return '<div class="acc-card off"><span class="acc-env">Not linked</span><p class="acc-sub">Link your cTrader account to see your balance here.</p></div>';
+    if (!a) return `<div class="acc-card off"><span class="acc-env">No ${live ? 'live' : 'demo'} account</span><p class="acc-sub">There is none on this login.</p></div>`;
+    const trade = canTrade(), bal = plain(a.balance === undefined ? 0 : a.balance), broker = String(a.broker || 'cTrader');
+    return `<div class="acc-card${live ? ' live' : ''}"><div class="acc-top"><span class="acc-env">${live ? 'Live' : 'Demo'}</span><span class="acc-mode${trade ? ' ok' : ''}">${trade ? 'Trading allowed' : 'Read-only'}</span></div>
+      <small class="acc-lab">Balance${a.currency ? ' &middot; ' + esc(a.currency) : ''}</small><b class="acc-bal" id="prBal">${hideBal ? '\u2022\u2022\u2022\u2022\u2022\u2022' : esc(bal)}</b>
+      <div class="acc-meta"><span><small>Broker</small><b>${esc(broker)}</b></span><span><small>Login</small><b>${esc(String(a.login))}</b></span></div></div>`;
   }
   // Profile opens on three cards: Live account, Demo account, Settings. Each opens its page; Back returns to the tags.
   const PR_IC = {
@@ -682,28 +685,26 @@ const Station = (() => {
   async function drawProfile(my) {
     if (!prPage) return drawProfileHome();
     bindBack();
-    const live = prPage === 'live', active = env === 'live', head = `<div class="st-bar"><button class="st-back" id="prBk" aria-label="Back">${svg('back')}</button><b>${live ? 'LIVE ACCOUNT' : 'DEMO ACCOUNT'}</b></div>`;
+    const live = prPage === 'live', active = env === 'live', head = `<div class="st-bar"><button class="st-back" id="prBk" aria-label="Back">${svg('back')}</button><b>${live ? 'Live account' : 'Demo account'}</b></div>`;
     const bk = () => { const x = document.getElementById('prBk'); if (x) x.onclick = () => back(); };
-    if (!st.linked) { body().innerHTML = `${head}${tagsSvg(null, false)}<div class="card st-empty"><h4>Not linked</h4><p class="small">Link your cTrader account to trade from Xtrader.</p><div class="row"><button class="btn" data-ctlink>LINK CTRADER</button></div></div>`; bk(); return; }
+    if (!st.linked) { body().innerHTML = `${head}${tagsSvg(null, false)}<div class="card st-empty"><h4>Not linked</h4><p class="small">Link your cTrader account to trade from Xtrader.</p><div class="row"><button class="btn" data-ctlink>Link cTrader</button></div></div>`; bk(); return; }
     const a = acctOf(live), other = active ? 'demo' : 'live';
     body().innerHTML = `${head}<div id="prTags">${tagsSvg(a, true, live)}</div>${a ? '' : `<p class="small st-lab" style="text-align:center">No ${live ? 'live' : 'demo'} account on this login.</p>`}
-      <p class="small st-lab" style="text-align:center">Xtrader is on your <b>${active ? 'LIVE' : 'DEMO'}</b> account.</p>
-      <div class="row"><button class="btn${other === 'live' ? '' : ' ghost'}" id="prSwitch">SWITCH TO ${other.toUpperCase()} ACCOUNT</button><button class="btn ghost" id="prHide" aria-pressed="${hideBal}">${hideBal ? 'SHOW BALANCE' : 'HIDE BALANCE'}</button></div>`;
+      <p class="small st-lab" style="text-align:center">Xtrader is on your <b>${active ? 'live' : 'demo'}</b> account.</p>
+      <div class="row"><button class="btn${other === 'live' ? '' : ' ghost'}" id="prSwitch">Switch to ${other} account</button><button class="btn ghost" id="prHide" aria-pressed="${hideBal}">${hideBal ? 'Show balance' : 'Hide balance'}</button></div>`;
     bk(); odoRoll(body());
     document.getElementById('prSwitch').onclick = () => { const go2 = () => setEnv(other); if (other === 'live') ask('Switch Xtrader to your LIVE account? Orders will use real money.', go2); else go2(); };   // the only place the account type changes
     document.getElementById('prHide').onclick = () => { setHide(!hideBal); go(tabk); };
     every(async () => {                                                            // the balance refreshes every 10 seconds: the digits roll to the new figure
       if (!alive() || tabk !== 'profile' || scr || !prPage) return; await loadState(); const x = acctOf(live); drawAcct();
       const holder = document.getElementById('prTags'); if (!holder || !x || x.balance === undefined) return;
-      const cur_ = plain(x.balance).replace(/\D/g, ''), now_ = [...holder.querySelectorAll('.dt-dg')].map((g) => g.dataset.d).join('');
-      if (cur_.length !== now_.length) { holder.innerHTML = tagsSvg(x, true, live); odoRoll(holder); return; }
-      holder.querySelectorAll('.dt-dg').forEach((g, i) => { g.dataset.d = cur_[i]; }); odoRoll(holder);
+      holder.innerHTML = tagsSvg(x, true, live);
     }, 10000);
   }
   // Settings: the cTrader link card (link, allow trading, unlink), one tap behind Service profile.
   function openSettings() {
     stopTimer(); scr = 'settings'; bindBack();
-    body().innerHTML = `<div class="st-bar"><button class="st-back" id="stSetBk" aria-label="Back">${svg('back')}</button><b>SETTINGS</b></div><h3>Linked cTrader</h3><div id="stAcctCard"></div>`;
+    body().innerHTML = `<div class="st-bar"><button class="st-back" id="stSetBk" aria-label="Back">${svg('back')}</button><b>Settings</b></div><h3>Linked cTrader</h3><div id="stAcctCard"></div>`;
     document.getElementById('stSetBk').onclick = () => { loadState().then(() => back()); };
     CTraderAcct.mount(document.getElementById('stAcctCard'));
   }
