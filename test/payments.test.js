@@ -332,6 +332,14 @@ test('routes: invoice, Telegram approval and paid message through the bot update
     assert.deepEqual([adm2.payouts.earnedStars, adm2.payouts.paidStars, adm2.payouts.owedStars], [875, 0, 875]);
     // how much can safely be withdrawn: the bot holds 51,000 Stars; 875 of them belong to sellers who are not paid yet (sending is off, so the wallet covers nothing)
     const wd = adm2.withdraw; assert.deepEqual([wd.known, wd.botStars, wd.owedStars, wd.keepStars, wd.safeStars], [true, 51000, 875, 875, 50125]);
+    // the owner sets the prices on the owner page: only the owner can, bad numbers are refused, new orders use them at once
+    assert.equal((await agent('/api/slots/admin/prices', { packStars: 1, masterStars: 1, followerStars: 1 })).status, 403);
+    assert.equal((await owner('/api/slots/admin/prices', { packStars: 'x', masterStars: 125, followerStars: 250 })).status, 400);
+    assert.equal((await owner('/api/slots/admin/prices', { packStars: 60000, masterStars: 0, followerStars: 250 })).status, 400);
+    const np = await owner('/api/slots/admin/prices', { packStars: 60000, masterStars: 150, followerStars: 300 }); assert.equal(np.status, 200);
+    assert.deepEqual([np.body.prices.packStars, np.body.prices.masterStars, np.body.prices.followerStars], [60000, 150, 300]);
+    const seen = (await agent('/api/slots/me')).body; assert.deepEqual([seen.packStars, seen.masterStars, seen.followerStars], [60000, 150, 300]);
+    assert.equal((await agent('/api/pay/order', { kind: 'pack', qty: 1 })).body.order.stars, 60000);
   } finally { await app.stop(); }
 });
 
@@ -355,4 +363,28 @@ test('platform income is counted for good: it survives a restart and the trimmin
   const older = new Payments({ now: pay.now, bot, slots, social: s, notify: () => {}, log: quiet }); older.importState(old);
   assert.deepEqual(older.adminView().revenue, { packStars: 300000, packOrders: 3 });
   again.orders.clear(); assert.deepEqual(again.adminView().revenue, { packStars: 300000, packOrders: 3 });   // trimmed orders do not reduce it
+});
+
+test('prices: the owner changes them, new orders use them at once, an open order keeps its price, and they survive a restart', async () => {
+  const { pay, slots, sp, s, bot } = world({ agentSlots: 0, masterSlots: 5 });
+  const open = pay.createOrder({ kind: 'pack', buyer: 10, qty: 1 }).order; assert.equal(open.stars, 50000);
+  assert.deepEqual(slots.setPrices({ packStars: 60000, masterStars: 150, followerStars: 300 }, 99).prices, { packStars: 60000, packSlots: 2000, masterStars: 150, followerStars: 300, platformPrice: 30 });
+  assert.equal(slots.log.at(-1).kind, 'prices'); assert.equal(slots.log.at(-1).by, 99);
+  await pay.paid(sp(open), 10); assert.equal(slots.agentView(10).balance, 2000);               // the order made before the change is paid and delivered at its old price
+  assert.equal(pay.createOrder({ kind: 'pack', buyer: 10, qty: 2 }).order.stars, 120000);
+  assert.equal(pay.createOrder({ kind: 'slots', buyer: 1, agent: 10, qty: 3 }).order.stars, 450);
+  assert.equal(pay.createOrder({ kind: 'access', buyer: 2, master: 1 }).order.stars, 300);
+  const n = slots.log.length;
+  assert.equal(slots.setPrices({ packStars: 60000, masterStars: 150, followerStars: 300 }).same, true); assert.equal(slots.log.length, n);   // nothing changed: nothing logged
+  for (const bad of [{ packStars: 0 }, { packStars: 1.5 }, { masterStars: 'x' }, { followerStars: -3 }, { packStars: 2_000_000 }, { masterStars: 100_001 }]) {
+    const r = slots.setPrices({ packStars: 60000, masterStars: 150, followerStars: 300, ...bad }); assert.equal(r.ok, false, JSON.stringify(bad));
+  }
+  assert.equal(slots.setPrices({}).ok, false);
+  assert.deepEqual([slots.packStars, slots.masterStars, slots.followerStars], [60000, 150, 300]);          // refused changes change nothing
+  const saved = JSON.parse(JSON.stringify(slots.exportState()));
+  const fresh = new SlotLedger({ packStars: 50000, masterStars: 125, followerStars: 250 }); fresh.importState(saved);           // a restart: the saved prices win over the Render settings
+  assert.deepEqual([fresh.packStars, fresh.masterStars, fresh.followerStars], [60000, 150, 300]);
+  const again = new Payments({ now: pay.now, bot, slots: fresh, social: s, packStars: 50000, masterStars: 125, followerStars: 250, notify: () => {}, log: quiet });
+  assert.equal(again.createOrder({ kind: 'pack', buyer: 10, qty: 1 }).order.stars, 60000);
+  const broken = new SlotLedger({}); broken.importState({ prices: { packStars: 'x', masterStars: 1, followerStars: 1 } }); assert.equal(broken.packStars, 50000);   // a damaged backup does not break the prices
 });
