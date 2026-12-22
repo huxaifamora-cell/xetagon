@@ -515,6 +515,21 @@ const fsHeight = box => {
 };
 // The chart on screen: the live symbol chart, or the Cockpit chart. The on-chart tools (Pos, PA, Snipe) find their canvas through this.
 const chartCv = () => document.getElementById('chart') || document.getElementById('stChart');
+// The forming candle follows the live price between data fetches. A new candle is opened once its time has come and the price
+// has moved (so a closed market never grows made-up candles). Candle = [time, open, high, low, close].
+function liveCandle(cv, all, price, tf, name, now = Date.now() / 1000) {
+  const p = Number(price), last = all[all.length - 1];
+  if (price == null || !(p > 0) || !last) return;
+  const gran = { m1: 60, m5: 300, m15: 900, m30: 1800, h1: 3600, h4: 14400, d1: 86400 }[tf]
+    || Math.min(...all.slice(-10).map((c, i, a) => (i ? c[0] - a[i - 1][0] : Infinity)));
+  const key = name + tf, moved = cv._lp && cv._lp.key === key && cv._lp.p !== p;
+  cv._lp = { key, p };
+  if (!(gran > 0 && gran < Infinity)) return;
+  if (now < last[0] + gran) { last[4] = p; last[2] = Math.max(last[2], p); last[3] = Math.min(last[3], p); return; }
+  const t = last[0] + Math.floor((now - last[0]) / gran) * gran;
+  if (moved) cv._newT = key + t;
+  if (cv._newT === key + t) all.push([t, p, p, p, p]);
+}
 function chart(cv, s, tf, name) {
   if (cv.id === 'stChart' || cv.id === 'chart') bindZoom(cv);
   const box = cv.parentElement, full = !!(box && box.classList && box.classList.contains('on'));
@@ -526,6 +541,7 @@ function chart(cv, s, tf, name) {
   const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, Hh);   // no background fill: the chart is see-through like the radar scope, the dark plate behind it (CSS) shows
   const all = s.candles[tf] || []; if (!all.length) return;
   cv._ctx = { s, tf, name }; bindZoom(cv);
+  if (cv.id === 'chart' || cv.id === 'stChart') liveCandle(cv, all, s.price, tf, name);
   const zm = zoomOf(tf); zoomSet(tf, all.length, zm.n, zm.off);                 // clamp to what exists
   const cs = all.slice(Math.max(0, all.length - zm.n - zm.off), all.length - zm.off);
   const main = cv.id === 'chart', ovl = main || cv.id === 'stChart', ivl = { m5: 300, h1: 3600, h4: 14400 }[tf] || (cs.length > 1 ? cs[1][0] - cs[0][0] : 3600);   // main = the live symbol chart (not a training drill)
