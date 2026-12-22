@@ -35,6 +35,7 @@ async function renderRank() {
   const money = v => '$' + Number(v).toLocaleString('en-US'), next = BELT_USD[n];
   const pct = next && usd != null ? Math.min(100, Math.max(0, usd / next * 100)) : 0;
   view.innerHTML = `<div class="card" style="text-align:center">${belt(n, 90)}<h3 style="color:${beltTxt(n)}">${n ? BELTS[n - 1] : 'No belt yet'}</h3>
+    <p class="small">Link your real-money trading account. The more money in it, the higher your belt (starts at $50). Once you get a belt, you keep it.</p>
     <p class="small">${usd == null ? 'Link a live account to verify your balance.' : 'Live balance: ' + money(usd)}</p>
     ${next ? `<div style="background:var(--inner);height:8px"><div style="background:${beltTxt(n + 1)};height:8px;width:${pct}%"></div></div><p class="small">${BELTS[n]} at ${money(next)}</p>` : '<p class="small">You hold the highest belt.</p>'}</div>`
     + BELTS.map((b, k) => `<div class="card" style="display:flex;align-items:center;gap:12px;">${belt(k + 1, 34)}<b style="flex:1;color:${beltTxt(k + 1)}">${b}</b><span class="mono" style="color:${beltTxt(k + 1)}">${money(BELT_USD[k])}</span><button class="btn" data-dl="${k}" aria-label="Download ${b} picture" style="min-height:38px;padding:6px 12px">PNG</button></div>`).join('');
