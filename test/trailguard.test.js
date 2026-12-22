@@ -91,16 +91,16 @@ test('routes: place with a trail saves the guard, /guard sets and removes one si
   const post = async (path, body) => { const r = await fetch(`http://127.0.0.1:${port}/api/station/${path}`, { method: 'POST', headers: H, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
   const list = async () => (await (await fetch(`http://127.0.0.1:${port}/api/station/guards?env=demo`, { headers: H })).json()).guards;
   try {
-    let r = await post('order', { symbolId: 3, side: 'BUY', type: 'market', lots: 1, trail: { tsl: 0.5, tslAt: 5, ttp: 2, ttpAt: 10 }, token: 'abcdefgh1' });
+    let r = await post('order', { symbolId: 3, side: 'BUY', type: 'market', lots: 1, trail: { unit: 'pips', tsl: 0.5, tslAt: 5, ttp: 2, ttpAt: 10 }, token: 'abcdefgh1' });
     assert.equal(r.body.guard.tsl, 0.5); assert.equal(r.body.guard.ttpAt, 10);
     assert.deepEqual((await list()).map((g) => [g.positionId, g.tsl, g.tslAt, g.ttp, g.ttpAt]), [['42', 0.5, 5, 2, 10]]);
-    r = await post('guard', { positionId: '42', ttp: null }); assert.equal(r.status, 200); assert.deepEqual((await list()).map((g) => [g.tsl, g.ttp]), [[0.5, null]]);
-    r = await post('guard', { positionId: '42', ttp: 1 }); assert.equal(r.status, 400);                          // a trailing take profit needs its profit trigger
-    r = await post('guard', { positionId: '42', ttp: 1, ttpAt: 15 }); assert.equal(r.status, 200);
-    r = await post('guard', { positionId: '42', tsl: 80 }); assert.equal(r.status, 400);                          // not a sensible percentage
-    r = await post('guard', { positionId: '42', tslAt: -3 }); assert.equal(r.status, 400);                        // not a sensible amount
-    r = await post('guard', { positionId: '99', tsl: 1 }); assert.equal(r.status, 404);                           // not an open position
-    r = await post('order', { symbolId: 3, side: 'BUY', type: 'market', lots: 1, trail: { ttp: 1 }, token: 'abcdefgh2' }); assert.equal(r.status, 400);   // refused before any order goes out
-    await post('guard', { positionId: '42', tsl: null, ttp: null }); assert.equal((await list()).length, 0);
+    r = await post('guard', { unit: 'pips', positionId: '42', ttp: null }); assert.equal(r.status, 200); assert.deepEqual((await list()).map((g) => [g.tsl, g.ttp]), [[0.5, null]]);
+    r = await post('guard', { unit: 'pips', positionId: '42', ttp: 1 }); assert.equal(r.status, 400);                          // a trailing take profit needs its profit trigger
+    r = await post('guard', { unit: 'pips', positionId: '42', ttp: 1, ttpAt: 15 }); assert.equal(r.status, 200);
+    r = await post('guard', { unit: 'pips', positionId: '42', tsl: -1 }); assert.equal(r.status, 400);                          // not a sensible percentage
+    r = await post('guard', { unit: 'pips', positionId: '42', tslAt: -3 }); assert.equal(r.status, 400);                        // not a sensible amount
+    r = await post('guard', { unit: 'pips', positionId: '99', tsl: 1 }); assert.equal(r.status, 404);                           // not an open position
+    r = await post('order', { symbolId: 3, side: 'BUY', type: 'market', lots: 1, trail: { unit: 'pips', ttp: 1 }, token: 'abcdefgh2' }); assert.equal(r.status, 400);   // refused before any order goes out
+    await post('guard', { unit: 'pips', positionId: '42', tsl: null, ttp: null }); assert.equal((await list()).length, 0);
   } finally { await app.stop(); }
 });
