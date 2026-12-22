@@ -26,9 +26,10 @@ const view = document.getElementById('view');
 })();
 let tab = 'home', symReturn = null, current = null, timer = null, tf = 'h1', concept = '', symConcept = '', kSub = 'K';
 
+let adminPass = '';        // set after the admin password is entered; kept only while the app is open
 async function api(path, opts = {}) {
   const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json',
-    'X-Telegram-Init-Data': tg ? tg.initData : '' } });
+    'X-Telegram-Init-Data': tg ? tg.initData : '', ...(adminPass ? { 'X-Admin-Pass': adminPass } : {}) } });
   if (!r.ok) {
     const m = (await r.json().catch(() => ({}))).error || r.status;
     if (typeof CTLink !== 'undefined' && !path.startsWith('/api/ctrader/')) CTLink.offer(m);       // 'Link your cTrader account first' and the like: a LINK CTRADER button right there

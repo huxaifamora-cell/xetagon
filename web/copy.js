@@ -118,12 +118,30 @@ const CopyTab = (() => {
       ${o.title ? `<h2 class="cs-t1">${o.title}</h2>` : ''}${o.sub ? `<p class="cs-t2">${o.sub}</p>` : ''}<p class="cs-msg" id="cmsg"${msg ? '' : ' style="display:none"'}>${esc(msg)}</p>
       <div class="cs-body" id="cbody">${o.body || ''}</div>${o.foot ? `<div class="cs-foot" id="cfoot">${o.foot}</div>` : ''}</div>`;
   }
+  // The lock screen in front of every admin page: create a password the first time, then enter it. Also used to change it.
+  function askAdminPass(change) {
+    const has = me.adminLock, make = !has || change, box = (id, label) => `<input class="cs-in" type="password" id="${id}" placeholder="${label}" aria-label="${label}" autocomplete="off">`;
+    host.innerHTML = frame({ sect: 'COPY TRADING · ADMIN', title: change ? 'Change password' : has ? 'Admin locked' : 'Set your admin password',
+      sub: make ? 'Your own password, 6 characters or more.' : 'Enter your admin password.',
+      body: (change ? box('admold', 'Current password') : '') + box('admpw', make ? 'New password' : 'Password') + (make ? box('admpw2', 'Repeat new password') : ''),
+      foot: btn(make ? 'Save password' : 'Unlock', { id: 'admgo' }) });
+    bindBack(); wire(host); syncNav(cur().name);
+    document.getElementById('cback').onclick = change ? () => render() : back;
+    const val = (id) => (host.querySelector('#' + id) || {}).value;
+    host.querySelector('#admgo').onclick = async () => {
+      if (make && val('admpw') !== val('admpw2')) return flash('The two new passwords do not match.');
+      const r = await call(make ? '/api/admin-password' : '/api/admin-unlock', { password: val('admpw'), current: val('admold') });
+      if (!r) return;
+      adminPass = r.pass; me.adminLock = true; msg = make ? 'Password saved.' : ''; render();
+    };
+  }
   async function render() {
     if (!host || !host.isConnected) { unbindBack(); return; }
     const my = ++seq, s = cur(), def = S[s.name];
     if (onDepth) onDepth(stack.length);
     if (!def) return go('discover', {}, true);
     try { if (!me) await loadMe(); } catch (e) { host.innerHTML = `<p class="down">${esc(e.message)}</p>`; return; }
+    if (secOf(s.name) === 'admin-home' && !(me.adminLock && Number(adminPass.split('.')[0]) > Date.now())) return askAdminPass();
     let data = null;
     if (def.load) { try { data = await def.load(s.params); } catch (e) { msg = e.message; data = null; } }
     if (my !== seq || !host.isConnected) return;
@@ -841,7 +859,7 @@ const CopyTab = (() => {
           + (SLOT_ADMIN.some(canDo) ? row('Agents and slots', 'Agents, slots, prices and payments', '', { go: 'admin-slots', chev: true }) : '')
           + (canDo('settings') ? row('Owner settings', 'Switches, payouts, slots, links', '', { go: 'admin-settings', chev: true }) : '')
           + (canDo('admins') ? row('Admins', me.owner ? 'Add admins and choose what each can do' : 'Add admins and give them privileges you have', '', { go: 'admins', chev: true }) : '');
-    return { sect: 'COPY TRADING · ADMIN', title: 'Admin', sub: 'Your admin tools.', body: me.admin && rows ? `<div class="cs-card">${rows}</div>` : '<p class="cs-empty">Not available.</p>' };
+    return { sect: 'COPY TRADING · ADMIN', title: 'Admin', sub: 'Your admin tools.', body: me.admin && rows ? `<div class="cs-card">${rows}${row('Change password', 'Your admin password', '<button type="button" class="btn sm ghost" id="admchg">Change</button>')}</div>` : '<p class="cs-empty">Not available.</p>', wire(root) { const b = root.querySelector('#admchg'); if (b) b.onclick = () => askAdminPass(true); } };
   } };
   S['set-acct'] = { draw() {
     const mm = me.master;
@@ -1347,7 +1365,7 @@ const CopyTab = (() => {
       body: (cur ? '' : lab('Their Telegram id') + '<input class="cs-in" id="adid" type="number" inputmode="numeric" placeholder="Telegram id" aria-label="Their Telegram id"><p class="cs-hint">Ask them to open the app and tap Show my Telegram id, then send it to you.</p>')
         + lab('What they can do') + acard(x.privileges.map((pv) => row(esc(pv.label) + (pv.sensitive ? ' (careful)' : ''), esc(pv.hint), give.has(pv.key) ? sw(pv.key, has.has(pv.key)) : '<span class="cs-hint">Not yours to give</span>')).join(''))
         + `<p class="cs-hint">What they do is recorded with their name, and the owner is told about every change.${x.owner ? '' : ' You can only give privileges you have yourself.'}</p>`,
-      foot: btn(`${ico('check')}${cur ? 'Save' : 'Add admin'}`, { id: 'adsave' }) + (cur ? lnk('Remove this admin', 'adrm') : ''),
+      foot: btn(`${ico('check')}${cur ? 'Save' : 'Add admin'}`, { id: 'adsave' }) + (cur ? lnk('Remove this admin', 'adrm') + (me.owner ? lnk('Reset their password', 'adpw') : '') : ''),
       wire(root) {
         root.querySelector('#adsave').onclick = () => {
           const id = cur ? cur.id : Number((root.querySelector('#adid') || {}).value);
@@ -1358,6 +1376,7 @@ const CopyTab = (() => {
           const send = async (confirm) => { if (await call('/api/admins', { id, perms, confirm })) { msg = cur ? 'Saved.' : 'Admin added. They get a message in Telegram.'; back(); } };
           if (risky.length) ask(`This lets them: ${risky.map((pv) => pv.label.toLowerCase()).join(', ')}. That involves money or settings. Switch it on?`, () => send(true)); else send(false);
         };
+        const pw = root.querySelector('#adpw'); if (pw) pw.onclick = () => ask('Reset their admin password? They set a new one next time.', async () => { if (await call('/api/admins/reset-password', { id: cur.id })) { msg = 'Password reset.'; back(); } });
         if (cur) root.querySelector('#adrm').onclick = () => ask('Remove this admin? They lose every privilege at once.', async () => { if (await call('/api/admins/remove', { id: cur.id })) { msg = 'Admin removed.'; back(); } });
       } };
   } };
