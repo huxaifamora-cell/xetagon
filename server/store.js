@@ -39,7 +39,7 @@ export class Store {
     this.db.exec(SCHEMA);
     try { this.db.exec("ALTER TABLE users ADD COLUMN private_alerts TEXT DEFAULT '[]'"); } catch { /* column already there */ }   // databases made before private alerts
     try { this.db.exec("ALTER TABLE users ADD COLUMN private_symbols_off TEXT DEFAULT '[]'"); } catch { /* column already there */ }   // databases made before symbol-specific private alerts
-    for (const c of ['tsl_at REAL DEFAULT 0', 'tsl_on INTEGER DEFAULT 0', 'tsl_peak REAL DEFAULT 0', 'ttp_at REAL DEFAULT 0', 'ttp_on INTEGER DEFAULT 0', 'ttp_peak REAL DEFAULT 0'])
+    for (const c of ['tsl_at REAL DEFAULT 0', 'tsl_on INTEGER DEFAULT 0', 'tsl_peak REAL DEFAULT 0', 'ttp_at REAL DEFAULT 0', 'ttp_on INTEGER DEFAULT 0', 'ttp_peak REAL DEFAULT 0', 'unit TEXT'])
       try { this.db.exec('ALTER TABLE trail_guards ADD COLUMN ' + c); } catch { /* column already there */ }   // guards made before the profit triggers
     this.onUsersChanged = null;                       // set by the app to back users up
   }
@@ -216,6 +216,8 @@ export class Store {
     const cur = this.db.prepare('SELECT * FROM trail_guards WHERE tg_id=? AND env=? AND position_id=?').get(tgId, env, String(positionId));
     const pc = (x) => (x === null || x === 0 ? null : x), money = (x) => (x === null ? 0 : x);
     const f = { tsl: cur ? cur.tsl : null, tsl_at: cur ? cur.tsl_at : 0, tsl_on: cur ? cur.tsl_on : 0, tsl_peak: cur ? cur.tsl_peak : 0, ttp: cur ? cur.ttp : null, ttp_at: cur ? cur.ttp_at : 0, ttp_on: cur ? cur.ttp_on : 0, ttp_peak: cur ? cur.ttp_peak : 0 };
+    const unit = v.unit !== undefined ? v.unit : (cur ? cur.unit : null);
+    if (cur && unit !== cur.unit) { f.tsl_on = f.tsl_peak = f.ttp_on = f.ttp_peak = 0; }          // another unit: starts again
     for (const k of ['tsl', 'ttp']) {
       const was = f[k], at = v[k + 'At'];
       if (v[k] !== undefined) f[k] = pc(v[k]);
@@ -231,6 +233,7 @@ export class Store {
       this.db.prepare('INSERT INTO trail_guards(id,tg_id,env,acct,position_id,symbol_id,tsl,tsl_at,tsl_on,tsl_peak,ttp,ttp_at,ttp_on,ttp_peak,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(randomBytes(5).toString('hex'), tgId, env, String(acct || ''), String(positionId), Number(symbolId) || 0, f.tsl, f.tsl_at, f.tsl_on, f.tsl_peak, f.ttp, f.ttp_at, f.ttp_on, f.ttp_peak, now);
     }
+    this.db.prepare('UPDATE trail_guards SET unit=? WHERE tg_id=? AND env=? AND position_id=?').run(unit ?? null, tgId, env, String(positionId));
     this.onUsersChanged?.();
     return this.db.prepare('SELECT * FROM trail_guards WHERE tg_id=? AND env=? AND position_id=?').get(tgId, env, String(positionId));
   }
@@ -238,13 +241,13 @@ export class Store {
   guardsAll() { return this.db.prepare('SELECT * FROM trail_guards').all(); }
   guardState(id, s) { this.db.prepare('UPDATE trail_guards SET tsl_on=?, tsl_peak=?, ttp_on=?, ttp_peak=? WHERE id=?').run(s.tsl_on ? 1 : 0, s.tsl_peak || 0, s.ttp_on ? 1 : 0, s.ttp_peak || 0, id); }   // quiet: the peaks move all the time and are not worth a backup each time
   guardDelete(id) { const r = this.db.prepare('DELETE FROM trail_guards WHERE id=?').run(id); if (r.changes) this.onUsersChanged?.(); return r.changes > 0; }
-  exportGuards() { return this.db.prepare('SELECT id, tg_id, env, acct, position_id, symbol_id, tsl, tsl_at, tsl_on, tsl_peak, ttp, ttp_at, ttp_on, ttp_peak, created FROM trail_guards').all(); }
+  exportGuards() { return this.db.prepare('SELECT id, tg_id, env, acct, position_id, symbol_id, tsl, tsl_at, tsl_on, tsl_peak, ttp, ttp_at, ttp_on, ttp_peak, created, unit FROM trail_guards').all(); }
   importGuards(rows) {
-    const ins = this.db.prepare('INSERT OR IGNORE INTO trail_guards(id,tg_id,env,acct,position_id,symbol_id,tsl,tsl_at,tsl_on,tsl_peak,ttp,ttp_at,ttp_on,ttp_peak,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'); let n = 0;
+    const ins = this.db.prepare('INSERT OR IGNORE INTO trail_guards(id,tg_id,env,acct,position_id,symbol_id,tsl,tsl_at,tsl_on,tsl_peak,ttp,ttp_at,ttp_on,ttp_peak,created,unit) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'); let n = 0;
     const m = (x) => (Number.isFinite(Number(x)) && Number(x) > 0 ? Number(x) : 0);
     for (const x of Array.isArray(rows) ? rows : [])
       if (typeof x.id === 'string' && Number.isInteger(x.tg_id) && ['demo', 'live'].includes(x.env) && typeof x.position_id === 'string' && (x.tsl > 0 || x.ttp > 0))
-        n += ins.run(x.id, x.tg_id, x.env, String(x.acct || ''), x.position_id, Number(x.symbol_id) || 0, x.tsl > 0 ? x.tsl : null, m(x.tsl_at), x.tsl_on ? 1 : 0, m(x.tsl_peak), x.ttp > 0 ? x.ttp : null, m(x.ttp_at), x.ttp_on ? 1 : 0, m(x.ttp_peak), Number(x.created) || 0).changes;
+        n += ins.run(x.id, x.tg_id, x.env, String(x.acct || ''), x.position_id, Number(x.symbol_id) || 0, x.tsl > 0 ? x.tsl : null, m(x.tsl_at), x.tsl_on ? 1 : 0, Number(x.tsl_peak) || 0, x.ttp > 0 ? x.ttp : null, m(x.ttp_at), x.ttp_on ? 1 : 0, Number(x.ttp_peak) || 0, Number(x.created) || 0, x.unit === 'pips' || x.unit === 'usd' ? x.unit : null).changes;
     return n;
   }
 

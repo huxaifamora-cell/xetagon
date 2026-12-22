@@ -267,7 +267,7 @@ export class CTraderDesk {
     const pnl = await this.#pnl(e), out = [];
     for (const p of positions) {
       const td = p.tradeData || {}, sid = Number(td.symbolId), d = await this.#detail(e, sid).catch(() => null), side = SIDE_NAME[td.tradeSide] || '', q = this.#quote(e, sid);
-      out.push({ id: String(p.positionId), symbolId: sid, symbol: (e.byId.get(sid) || {}).name || String(sid), side, entry: num(p.price), sl: num(p.stopLoss) || null, tp: num(p.takeProfit) || null, digits: d ? d.digits : 5, price: q ? (side === 'BUY' ? q.bid : q.ask) : null, pnl: pnl.has(String(p.positionId)) ? pnl.get(String(p.positionId)) : null });   // pnl: the trade's profit in account money, for the profit triggers
+      out.push({ id: String(p.positionId), symbolId: sid, symbol: (e.byId.get(sid) || {}).name || String(sid), side, entry: num(p.price), sl: num(p.stopLoss) || null, tp: num(p.takeProfit) || null, digits: d ? d.digits : 5, pip: d && d.pipPosition !== null ? 10 ** -d.pipPosition : null, price: q ? (side === 'BUY' ? q.bid : q.ask) : null, pnl: pnl.has(String(p.positionId)) ? pnl.get(String(p.positionId)) : null });   // pnl: the trade's profit in account money, for the profit triggers
     }
     return out;
   }

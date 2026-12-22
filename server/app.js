@@ -406,16 +406,21 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
   // ---- Cockpit: every answer is for the person who asks (their own link), on the environment they pick (?env=demo|live) and, if they have several, the account (?acct=).
   const moneyOrNull = (v) => { if (v === null || v === '') return null; const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 1e9 ? Math.round(n * 100) / 100 : undefined; };   // a profit trigger in account money; null = none, undefined = not valid
   const pctOrNull = (v) => { if (v === null || v === 0 || v === '') return null; const n = Number(v); return Number.isFinite(n) && n >= 1 ? Math.round(n) : undefined; };   // null = none, undefined = not a valid percentage
-  const guardView = (g) => ({ positionId: g.position_id, tsl: g.tsl, tslAt: g.tsl_at, tslOn: !!g.tsl_on, tslPeak: g.tsl_peak, ttp: g.ttp, ttpAt: g.ttp_at, ttpOn: !!g.ttp_on, ttpPeak: g.ttp_peak });
-  // trailing numbers from a request: tsl / ttp are whole-number percents (1 and up), tslAt / ttpAt the profit triggers in money. undefined keeps what is stored, null removes. A trailing take profit needs a trigger above 0.
-  function trailValues(b, fresh) {
+  const guardView = (g) => ({ positionId: g.position_id, tsl: g.tsl, tslAt: g.tsl_at, tslOn: !!g.tsl_on, tslPeak: g.tsl_peak, ttp: g.ttp, ttpAt: g.ttp_at, ttpOn: !!g.ttp_on, ttpPeak: g.ttp_peak, unit: g.unit || null });
+  // trailing numbers from a request, all in one unit ('pips' or 'usd'): tsl / ttp the distance behind the best, tslAt / ttpAt the profit where it starts. null / 0 removes, undefined keeps.
+  function trailValues(b) {
     const out = {};
-    for (const k of ['tsl', 'ttp']) {
-      if (b[k] !== undefined) { const n = pctOrNull(b[k]); if (n === undefined) throw new DeskError(400, 'The trailing percentage must be a whole number, 1 or more.'); out[k] = n; }
-      if (b[k + 'At'] !== undefined) { const n = moneyOrNull(b[k + 'At']); if (n === undefined) throw new DeskError(400, 'The profit trigger must be an amount of money, 0 or more.'); out[k + 'At'] = n; }
-      if (k === 'ttp' && out.ttp > 0 && fresh && !(out.ttpAt > 0)) throw new DeskError(400, 'A trailing take profit needs a profit trigger above 0.');
-      if (k === 'ttp' && out.ttpAt === 0 && out.ttp !== null) throw new DeskError(400, 'A trailing take profit needs a profit trigger above 0.');
+    for (const k of ['tsl', 'tslAt', 'ttp', 'ttpAt']) {
+      if (b[k] === undefined) continue;
+      const n = b[k] === null || b[k] === '' ? 0 : Number(b[k]);
+      if (!(Number.isFinite(n) && n >= 0 && n <= 1e9)) throw new DeskError(400, 'Trailing values must be numbers, 0 or more.');
+      out[k] = k.endsWith('At') ? n : (n || null);
     }
+    if (out.tsl || out.ttp) {
+      if (b.unit !== 'pips' && b.unit !== 'usd') throw new DeskError(400, 'Choose pips or $ for the trailing values.');
+      out.unit = b.unit;
+    }
+    if (out.ttp && !(out.ttpAt > out.ttp)) throw new DeskError(400, 'Trailing take profit: the starting profit must be larger than the distance.');
     return out;
   }
   async function stationApi(path, req, res, user, q) {
@@ -444,7 +449,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
       if (req.method === 'POST') {
         const b = await readJson(req), benv = b.env === 'live' ? 'live' : 'demo', bacct = String(b.acct || '').replace(/\D/g, '').slice(0, 20);
         if (sub === 'order') {
-          const t = b.trail || {}, v = trailValues(t, true);                       // check the trailing numbers BEFORE the order goes out
+          const t = b.trail || {}, v = trailValues(t);                       // check the trailing numbers BEFORE the order goes out
           const r = await desk.place(uid, benv, bacct, b);
           if (r.positionId && (v.tsl > 0 || v.ttp > 0)) { const g = store.guardSet(uid, benv, bacct, r.positionId, b.symbolId, v); if (g) r.guard = guardView(g); }
           return json(res, 200, r);
@@ -452,9 +457,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
         if (sub === 'guard') {                                                  // set / change / remove a trailing stop loss (tsl) and trailing take profit (ttp) in percent on an open position: undefined keeps, null removes
           const pos = (await desk.watch(uid, benv, bacct)).find((x) => x.id === String(b.positionId)); if (!pos) throw new DeskError(404, 'That position is already closed.');
           await desk.check(uid, benv, bacct);
-          const tv = trailValues(b, false), cur = store.guardsFor(uid, benv).find((x) => x.position_id === pos.id);
-          const ttpP = tv.ttp !== undefined ? tv.ttp : (cur ? cur.ttp : null), ttpA = tv.ttpAt !== undefined ? tv.ttpAt : (cur ? cur.ttp_at : 0);
-          if (ttpP > 0 && !(ttpA > 0)) throw new DeskError(400, 'A trailing take profit needs a profit trigger above 0.');
+          const tv = trailValues(b);
           const g = store.guardSet(uid, benv, bacct, pos.id, pos.symbolId, tv);
           if (g === false) throw new DeskError(400, 'Too many trailing guards. Remove one first.');
           return json(res, 200, { ok: true, guard: g ? guardView(g) : null, message: g ? 'Trailing stop / take profit saved. The server watches it, even with the app closed.' : 'Trailing stop / take profit removed.' });

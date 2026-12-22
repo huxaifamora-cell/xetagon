@@ -19,6 +19,7 @@ export function decide(g, p) {
   const dir = p.side === 'BUY' ? 1 : p.side === 'SELL' ? -1 : 0, price = num(p.price), pnl = num(p.pnl);
   const state = { tsl_on: g.tsl_on ? 1 : 0, tsl_peak: num(g.tsl_peak) || 0, ttp_on: g.ttp_on ? 1 : 0, ttp_peak: num(g.ttp_peak) || 0 };
   if (!dir || !(price > 0)) return { state, action: null };
+  if (g.unit) return byDistance(g, p, dir, price, state);                         // pips or $ (older guards without a unit are in percent, below)
   const follow = (on, peak) => (on ? (peak > 0 ? (dir > 0 ? Math.max(peak, price) : Math.min(peak, price)) : price) : 0);
   const reached = (pct, at, on) => on || (pct > 0 && (at > 0 ? pnl !== null && pnl >= at : true));          // the trigger (no trigger = on from the start)
   if (g.ttp > 0) { state.ttp_on = reached(g.ttp, g.ttp_at > 0 ? g.ttp_at : Infinity, state.ttp_on) ? 1 : 0; state.ttp_peak = follow(state.ttp_on, state.ttp_peak); }
@@ -33,6 +34,25 @@ export function decide(g, p) {
     const valid = dir * (price - want) > 0;                                          // on the losing side of the price that closes the trade, or cTrader refuses it
     if (tighter && valid) return { state, action: 'sl', sl: want, why: `trailing stop loss ${g.tsl}% behind the best price (${state.tsl_peak})` };
   }
+  return { state, action: null };
+}
+
+// Distances in pips or $. "now" is the trade's profit in that unit; the peak is the best profit since the trail started.
+function byDistance(g, p, dir, price, state) {
+  const usd = g.unit === 'usd', entry = num(p.entry), now = usd ? (p.pnl === null || p.pnl === undefined ? null : num(p.pnl)) : (p.pip > 0 && entry > 0 ? dir * (price - entry) / p.pip : null);
+  if (now === null) return { state, action: null };
+  for (const k of ['tsl', 'ttp']) {
+    if (!(g[k] > 0) || !(state[k + '_on'] || !(g[k + '_at'] > 0) || now >= g[k + '_at'])) continue;
+    state[k + '_peak'] = state[k + '_on'] ? Math.max(state[k + '_peak'], now) : now; state[k + '_on'] = 1;
+    if (now <= state[k + '_peak'] - g[k]) return { state, action: 'close', why: `trailing ${k === 'tsl' ? 'stop loss' : 'take profit'}: gave back ${g[k]} ${usd ? '$' : 'pips'} from the best` };
+  }
+  if (!state.tsl_on || !(g.tsl > 0)) return { state, action: null };
+  const level = state.tsl_peak - g.tsl, move = price - entry;
+  // $ to price: money per 1.00 of price, read from the trade itself. Too close to entry to tell: the close above still protects.
+  const vpu = usd && Math.abs(move) > 5 * 10 ** -p.digits ? p.pnl / (dir * move) : null;
+  if (usd && !(vpu > 0)) return { state, action: null };
+  const want = Number((usd ? price - dir * (now - level) / vpu : entry + dir * level * p.pip).toFixed(p.digits));
+  if (!(p.sl > 0) || dir * (want - p.sl) > 0) return { state, action: 'sl', sl: want, why: 'trailing stop loss' };
   return { state, action: null };
 }
 
@@ -71,7 +91,7 @@ export class TrailGuard {
           const r = await this.desk.close(tg, env, acct, { positionId: p.id }, { quiet: true });
           this.store.guardDelete(g.id);
           this.log.info(`trail guards: closed ${p.symbol} ${p.side} for ${tg} (${d.why})`);
-          if (this.notify) { try { await this.notify(tg, `Trailing take profit: ${p.symbol} ${p.side} closed. ${r && r.message ? r.message : ''}\n${d.why}`); } catch { /* the message is a courtesy */ } }
+          if (this.notify) { try { await this.notify(tg, `${d.why.startsWith("trailing stop") ? "Trailing stop loss" : "Trailing take profit"}: ${p.symbol} ${p.side} closed. ${r && r.message ? r.message : ''}\n${d.why}`); } catch { /* the message is a courtesy */ } }
         } catch (e) { this.#warn('c' + g.id, `could not close ${p.symbol} ${p.side}: ${e.message}`); }
       }
     }
