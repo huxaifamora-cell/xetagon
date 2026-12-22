@@ -520,7 +520,7 @@ function chart(cv, s, tf, name) {
   const box = cv.parentElement, full = !!(box && box.classList && box.classList.contains('on'));
   cv.style.touchAction = full ? 'none' : 'pan-y';                                   // full screen: the chart owns every touch. Otherwise an up / down swipe scrolls the page; sideways drags and pinch still go to the chart
   const W = cv.clientWidth, wide = W >= 600;                                        // desktop: bigger text and a taller chart
-  const dpr = Math.max(window.devicePixelRatio || 1, 2), Hh = full ? fsHeight(box) : wide ? 440 : 340;   // always draw at 2x or more, so a normal desktop screen is as sharp as a phone
+  const dpr = Math.max(window.devicePixelRatio || 1, 2), PH = Ind.height(), Hh = full ? fsHeight(box) : (wide ? 440 : 340) + PH;   // always draw at 2x or more, so a normal desktop screen is as sharp as a phone
   const FS = wide ? 13 : 11, MONO = 'Inter, system-ui, -apple-system, sans-serif';
   cv.style.height = Hh + 'px'; cv.width = W * dpr; cv.height = Hh * dpr;
   const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, Hh);   // no background fill: the chart is see-through like the radar scope, the dark plate behind it (CSS) shows
@@ -565,12 +565,12 @@ function chart(cv, s, tf, name) {
   const bandW = Math.max(40, W - 14 - titleW - trRowW), need = boxes.reduce((n, o) => n + tw(o.label) + 3, 0);
   const rows = Math.min(3, Math.max(1, Math.ceil(need / bandW)));
   const TOP = Math.max(8 + TH + (rows > 1 ? (rows - 1) * (LH + GAP) : 0) + 6, hdr ? hdr.bot + 8 : 0);            // empty headroom above the highest candle (below the pills and the trend badge when they are on the chart)
-  const Y = v => Hh - 14 - (v - lo) / (hi - lo) * (Hh - 14 - TOP), plotW = W - gutter, step = (plotW - 6) / cs.length;
+  const Y = v => Hh - 14 - PH - (v - lo) / (hi - lo) * (Hh - 14 - PH - TOP), plotW = W - gutter, step = (plotW - 6) / cs.length;
   const X = t => { const i = cs.findIndex(c => c[0] >= t); return i < 0 ? plotW : i === 0 ? 0 : i * step; };
   // A box starts at the LEFT EDGE of the first candle that formed it (the candle body is drawn 60% of a slot wide, centred).
   const XL = t => { const i = cs.findIndex(c => c[0] >= t); return i < 0 ? plotW : i === 0 && cs[0][0] > t ? 0 : i * step + step * .2; };
   // grid (horizontal at round prices, vertical at round times) and the time axis along the bottom, like TradingView
-  const pxPerP = (Hh - 14 - TOP) / (hi - lo), tickP = [], tickT = [];
+  const pxPerP = (Hh - 14 - PH - TOP) / (hi - lo), tickP = [], tickT = [];
   { [.12, .31, .5, .69, .88].forEach(f => tickP.push(hi - f * (hi - lo)));                      // the price list: 5 numbers, evenly spaced down the column
     const offS = -new Date(cs[0][0] * 1000).getTimezoneOffset() * 60, need = Math.max(1, Math.ceil(78 / step)) * ivl;
     const iv = [300, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400, 172800, 604800].find(v => v >= need) || 604800;
@@ -613,6 +613,8 @@ function chart(cv, s, tf, name) {
     const y1 = Y(Math.max(c[1], c[4])), y2 = Y(Math.min(c[1], c[4])); if (g.roundRect && step > 7) { g.beginPath(); g.roundRect(x - step * .3, y1, step * .6, Math.max(1, y2 - y1), Math.min(2, step * .12)); g.fill(); } else g.fillRect(x - step * .3, y1, step * .6, Math.max(1, y2 - y1));
     solid.push({ x: x - step * .3 - 1, w: step * .6 + 2, y: Y(c[2]) - 1, h: Y(c[3]) - Y(c[2]) + 2 });
   });
+  Ind.draw(g, all, Math.max(0, all.length - zm.n - zm.off), cs.length, step, Y, plotW, TOP - 6, Hh - 14 - PH);
+  Ind.button(cv, () => { const c = cv._ctx; chart(cv, c.s, c.tf, c.name); });
   // swing tags: HH / LH sit above their candle, HL / LL below it
   g.font = `700 ${FS}px ${MONO}`; g.textAlign = 'center';
   // (swing labels removed from the chart on purpose: the `marks` are no longer drawn)
