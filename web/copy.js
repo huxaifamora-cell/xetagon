@@ -400,7 +400,7 @@ const CopyTab = (() => {
       } };
   } };
   const sizeSum = (f) => { const r = f.risk || {}, n = Object.keys(r.fixedLots || {}).length;
-    const base = r.riskPct > 0 ? `Risk ${r.riskPct}% per trade` : n ? `Fixed lot, ${n} symbol${n === 1 ? '' : 's'}` : f.sizing === 'multiple' ? `Master size x ${f.scale}` : `Match my balance${f.scale !== 1 ? ' x ' + f.scale : ''}`;
+    const base = r.riskPct > 0 ? `Risk ${r.riskPct}% per trade` : n ? `Fixed lot, ${n} symbol${n === 1 ? '' : 's'}` : f.sizing === 'multiple' ? (f.scale === 1 ? 'Same lot as master' : `Master size x ${f.scale}`) : `Match my balance${f.scale !== 1 ? ' x ' + f.scale : ''}`;
     return base + (r.maxLot ? `, max ${r.maxLot} lot` : ''); };
   const exitSum = (f) => { const r = f.risk || {}, a = []; if (r.ownSl && r.ownSl.mode !== 'off') a.push('own stop'); if (r.trailPips) a.push(`trail ${r.trailPips}p`); if (r.beAt) a.push(`break-even +${r.beAt}p`); if (r.partialPips) a.push(`partial ${r.partialPct}%`); if (r.closeAfterHours) a.push(`${r.closeAfterHours}h limit`); return a.join(', ') || 'Nothing switched on'; };
   const guardSum = (g) => { const a = []; if (g.equityStopPct) a.push(`equity stop ${g.equityStopPct}%`); if (g.maxSlipPips) a.push(`slip ${g.maxSlipPips}p`); if (g.minMarginLevel) a.push(`margin ${g.minMarginLevel}%`); if (g.dailyLoss) a.push(`daily loss ${g.dailyLoss}`); if ((g.sessions || []).length) a.push('sessions'); return a.join(', ') || 'Nothing switched on'; };
@@ -477,12 +477,12 @@ const CopyTab = (() => {
   const bigstp = (f, v, o = {}) => `<div class="cs-bs">${stp(f, v, { ...o, big: true })}</div>`;
   const fxRow = (sym, v) => `<div class="cs-r fx" data-sym="${esc(sym)}"><span class="cs-tx"><b>${esc(sym)}</b></span>${stp('fl:' + sym, v, { step: 0.01, dp: 3, min: 0.001, max: 1000, label: 'Lot for ' + sym })}<button type="button" class="cs-x" aria-label="Remove">${ico('x')}</button></div>`;
   S['s-method'] = { draw(p) {
-    const f = folOf(p.m); if (!f) return gone; const r = f.risk || {}, cur = r.riskPct > 0 ? 'risk' : Object.keys(r.fixedLots || {}).length ? 'fixed' : f.sizing;
+    const f = folOf(p.m); if (!f) return gone; const r = f.risk || {}, cur = r.riskPct > 0 ? 'risk' : Object.keys(r.fixedLots || {}).length ? 'fixed' : f.sizing === 'multiple' && f.scale === 1 ? 'same' : f.sizing;
     return { sect: 'RULES · TRADE SIZE', title: 'How big?', sub: 'Pick one way to size copies.', step: '1/5',
-      body: opt('method', 'proportional', 'Match my balance', 'Same share of balance as the master', cur === 'proportional') + opt('method', 'multiple', 'Fixed multiple', 'Master size times a number', cur === 'multiple')
+      body: opt('method', 'same', 'Same lot as master', 'Exactly their lot, whatever the balances', cur === 'same') + opt('method', 'proportional', 'Match my balance', 'Same share of balance as the master', cur === 'proportional') + opt('method', 'multiple', 'Fixed multiple', 'Master size times a number', cur === 'multiple')
         + opt('method', 'fixed', 'Fixed lot per symbol', 'Same lot every time', cur === 'fixed', { star: true }) + opt('method', 'risk', 'Risk per trade', 'Same % at risk each time', cur === 'risk'),
       foot: btn(`Next ${ico('chev')}`, { id: 'snext' }),
-      wire(root) { root.querySelector('#snext').onclick = () => { const m = collect(root).method || 'proportional'; go({ proportional: 's-scale', multiple: 's-scale', fixed: 's-fixed', risk: 's-risk' }[m], { m: p.m, method: m }); }; } };
+      wire(root) { root.querySelector('#snext').onclick = async () => { const m = collect(root).method || 'proportional'; if (m === 'same') { if (await saveFollow(p.m, { sizing: 'multiple', scale: 1, risk: { fixedLots: {}, riskPct: 0 } })) go('s-caps', { m: p.m }); return; } go({ proportional: 's-scale', multiple: 's-scale', fixed: 's-fixed', risk: 's-risk' }[m], { m: p.m, method: m }); }; } };
   } };
   S['s-scale'] = { draw(p) {
     const f = folOf(p.m); if (!f) return gone; const mult = p.method === 'multiple';
