@@ -39,35 +39,35 @@ const Ind = (() => {
   // name: [lines(candles, ...settings), separate panel?, dots?, "Setting:default,..."]
   const pc = (v, n) => map(div(diff(v, n), shift(v, n)), x => x * 100), osc = (a, f, s) => zip(sma(mid(a), f), sma(mid(a), s), (x, y) => x - y);
   const DEF = {
-    'Simple MA 50': [(a, n) => [sma(C(a), n)], 0, 0, 'Period:50'], 'Exponential MA 20': [(a, n) => [ema(C(a), n)], 0, 0, 'Period:20'],
-    'Weighted MA 20': [(a, n) => [wma(C(a), n)], 0, 0, 'Period:20'], 'Wilder smoothing 14': [(a, n) => [rma(C(a), n)], 0, 0, 'Period:14'],
-    'Triangular MA 20': [(a, n) => [sma(sma(C(a), Math.ceil(n / 2)), Math.floor(n / 2) + 1)], 0, 0, 'Period:20'],
-    'Hull MA 20': [(a, n) => [wma(zip(wma(C(a), Math.max(1, n >> 1)), wma(C(a), n), (x, y) => 2 * x - y), Math.round(Math.sqrt(n)))], 0, 0, 'Period:20'],
-    'Double EMA 20': [(a, n) => { const e = ema(C(a), n); return [zip(e, ema(e, n), (x, y) => 2 * x - y)]; }, 0, 0, 'Period:20'],
-    'Triple EMA 20': [(a, n) => { const e = ema(C(a), n), f = ema(e, n); return [zip(zip(e, f, (x, y) => 3 * (x - y)), ema(f, n), (x, y) => x + y)]; }, 0, 0, 'Period:20'],
-    'Linear regression 20': [(a, n) => [linreg(C(a), Math.max(2, n))], 0, 0, 'Period:20'],
-    'Bollinger Bands': [(a, n, k) => chan(sma(C(a), n), sd(C(a), n), k), 0, 0, 'Period:20,Deviation:2'],
-    'Keltner Channels': [(a, n, t, k) => chan(ema(C(a), n), atr(a, t), k), 0, 0, 'Period:20,ATR period:10,Multiplier:2'],
-    'Donchian Channel': [(a, n) => [...range(a, n), half(a, n)], 0, 0, 'Period:20'],
-    'Envelopes': [(a, n, q) => { const m = sma(C(a), n); return chan(m, m, q / 100); }, 0, 0, 'Period:20,Percent:0.1'],
+    'Simple MA 50': [(a, n) => [sma(C(a), n)], 0, 0, 'Periods:50'], 'Exponential MA 20': [(a, n) => [ema(C(a), n)], 0, 0, 'Periods:20'],
+    'Weighted MA 20': [(a, n) => [wma(C(a), n)], 0, 0, 'Periods:20'], 'Wilder smoothing 14': [(a, n) => [rma(C(a), n)], 0, 0, 'Periods:14'],
+    'Triangular MA 20': [(a, n) => [sma(sma(C(a), Math.ceil(n / 2)), Math.floor(n / 2) + 1)], 0, 0, 'Periods:20'],
+    'Hull MA 20': [(a, n) => [wma(zip(wma(C(a), Math.max(1, n >> 1)), wma(C(a), n), (x, y) => 2 * x - y), Math.round(Math.sqrt(n)))], 0, 0, 'Periods:20'],
+    'Double EMA 20': [(a, n) => { const e = ema(C(a), n); return [zip(e, ema(e, n), (x, y) => 2 * x - y)]; }, 0, 0, 'Periods:20'],
+    'Triple EMA 20': [(a, n) => { const e = ema(C(a), n), f = ema(e, n); return [zip(zip(e, f, (x, y) => 3 * (x - y)), ema(f, n), (x, y) => x + y)]; }, 0, 0, 'Periods:20'],
+    'Linear regression 20': [(a, n) => [linreg(C(a), Math.max(2, n))], 0, 0, 'Periods:20'],
+    'Bollinger Bands': [(a, n, k) => chan(sma(C(a), n), sd(C(a), n), k), 0, 0, 'Periods:20,Standard deviations:2'],
+    'Keltner Channels': [(a, n, t, k) => chan(ema(C(a), n), atr(a, t), k), 0, 0, 'Periods:20,ATR periods:10,Multiplier:2'],
+    'Donchian Channel': [(a, n) => [...range(a, n), half(a, n)], 0, 0, 'Periods:20'],
+    'Envelopes': [(a, n, q) => { const m = sma(C(a), n); return chan(m, m, q / 100); }, 0, 0, 'Periods:20,Percent:0.1'],
     'Ichimoku': [(a, t, k, q) => [half(a, t), half(a, k), shift(zip(half(a, t), half(a, k), (x, y) => (x + y) / 2), k), shift(half(a, q), k)], 0, 0, 'Conversion:9,Base:26,Span B:52'],
     'Alligator': [(a, j, t, l) => [shift(rma(mid(a), j), 8), shift(rma(mid(a), t), 5), shift(rma(mid(a), l), 3)], 0, 0, 'Jaw:13,Teeth:8,Lips:5'],
-    'Supertrend': [(a, n, k) => [supertrend(a, n, k)], 0, 0, 'ATR period:10,Multiplier:3'],
-    'Parabolic SAR': [(a, st, mx) => [sar(a, st, mx)], 0, 1, 'Step:0.02,Max step:0.2'],
+    'Supertrend': [(a, n, k) => [supertrend(a, n, k)], 0, 0, 'ATR periods:10,Multiplier:3'],
+    'Parabolic SAR': [(a, st, mx) => [sar(a, st, mx)], 0, 1, 'Min AF:0.02,Max AF:0.2'],
     'Fractals': [(a, n) => [fractal(H(a), Math.max, n), fractal(L(a), Math.min, n)], 0, 1, 'Bars each side:2'],
     'Median price': [a => [mid(a)]], 'Typical price': [a => [tp(a)]], 'Weighted close': [a => [a.map(c => (c[2] + c[3] + 2 * c[4]) / 4)]],
-    'RSI 14': [(a, n) => [rsi(C(a), n)], 1, 0, 'Period:14'],
-    'MACD': [(a, f, sl, q) => { const m = zip(ema(C(a), f), ema(C(a), sl), (x, y) => x - y), g = ema(m, q); return [m, g, zip(m, g, (x, y) => x - y)]; }, 1, 0, 'Fast:12,Slow:26,Signal:9'],
-    'Stochastic': [(a, n, q, d) => { const k = sma(stoch(a, n), q); return [k, sma(k, d)]; }, 1, 0, 'Period:14,Slowing:3,D period:3'],
-    'Williams %R': [(a, n) => [map(stoch(a, n), x => x - 100)], 1, 0, 'Period:14'],
-    'CCI 20': [(a, n) => { const v = tp(a), m = sma(v, n), d = roll(v, n, w => { const q = avg(w); return avg(w.map(x => Math.abs(x - q))); }); return [v.map((x, i) => (m[i] == null || !d[i] ? null : (x - m[i]) / (.015 * d[i])))]; }, 1, 0, 'Period:20'],
-    'ADX / DMI': [dmi, 1, 0, 'Period:14'], 'ATR 14': [(a, n) => [atr(a, n)], 1, 0, 'Period:14'], 'Standard deviation': [(a, n) => [sd(C(a), n)], 1, 0, 'Period:20'],
-    'Momentum': [(a, n) => [diff(C(a), n)], 1, 0, 'Period:14'], 'Rate of change': [(a, n) => [pc(C(a), n)], 1, 0, 'Period:14'],
-    'Awesome Oscillator': [(a, f, sl) => [osc(a, f, sl)], 1, 0, 'Fast:5,Slow:34'],
-    'Accelerator': [(a, f, sl, q) => { const o = osc(a, f, sl); return [zip(o, sma(o, q), (x, y) => x - y)]; }, 1, 0, 'Fast:5,Slow:34,Signal:5'],
-    'Aroon': [(a, n) => [since(H(a), n, Math.max), since(L(a), n, Math.min)], 1, 0, 'Period:25'],
-    'Detrended price': [(a, n) => [zip(C(a), shift(sma(C(a), n), (n >> 1) + 1), (x, y) => x - y)], 1, 0, 'Period:20'],
-    'TRIX': [(a, n) => [pc(ema(ema(ema(C(a), n), n), n), 1)], 1, 0, 'Period:14'],
+    'RSI 14': [(a, n) => [rsi(C(a), n)], 1, 0, 'Periods:14'],
+    'MACD': [(a, f, sl, q) => { const m = zip(ema(C(a), f), ema(C(a), sl), (x, y) => x - y), g = ema(m, q); return [m, g, zip(m, g, (x, y) => x - y)]; }, 1, 0, 'Short cycle:12,Long cycle:26,Signal periods:9'],
+    'Stochastic': [(a, n, q, d) => { const k = sma(stoch(a, n), q); return [k, sma(k, d)]; }, 1, 0, '%K periods:14,%K slowing:3,%D periods:3'],
+    'Williams %R': [(a, n) => [map(stoch(a, n), x => x - 100)], 1, 0, 'Periods:14'],
+    'CCI 20': [(a, n) => { const v = tp(a), m = sma(v, n), d = roll(v, n, w => { const q = avg(w); return avg(w.map(x => Math.abs(x - q))); }); return [v.map((x, i) => (m[i] == null || !d[i] ? null : (x - m[i]) / (.015 * d[i])))]; }, 1, 0, 'Periods:20'],
+    'ADX / DMI': [dmi, 1, 0, 'Periods:14'], 'ATR 14': [(a, n) => [atr(a, n)], 1, 0, 'Periods:14'], 'Standard deviation': [(a, n) => [sd(C(a), n)], 1, 0, 'Periods:20'],
+    'Momentum': [(a, n) => [diff(C(a), n)], 1, 0, 'Periods:14'], 'Rate of change': [(a, n) => [pc(C(a), n)], 1, 0, 'Periods:14'],
+    'Awesome Oscillator': [(a, f, sl) => [osc(a, f, sl)], 1, 0, 'Short cycle:5,Long cycle:34'],
+    'Accelerator': [(a, f, sl, q) => { const o = osc(a, f, sl); return [zip(o, sma(o, q), (x, y) => x - y)]; }, 1, 0, 'Short cycle:5,Long cycle:34,Signal periods:5'],
+    'Aroon': [(a, n) => [since(H(a), n, Math.max), since(L(a), n, Math.min)], 1, 0, 'Periods:25'],
+    'Detrended price': [(a, n) => [zip(C(a), shift(sma(C(a), n), (n >> 1) + 1), (x, y) => x - y)], 1, 0, 'Periods:20'],
+    'TRIX': [(a, n) => [pc(ema(ema(ema(C(a), n), n), n), 1)], 1, 0, 'Periods:14'],
   };
   // each person's own settings; anything not changed keeps its default
   let set = {};
@@ -75,10 +75,11 @@ const Ind = (() => {
   const save = () => { try { localStorage.setItem('xtInd', JSON.stringify(on)); localStorage.setItem('xtIndSet', JSON.stringify(set)); } catch { /* not saved */ } };
   const fields = k => (DEF[k][3] ? DEF[k][3].split(',').map(f => f.split(':')) : []);
   const val = k => fields(k).map(([, d], i) => set[k]?.v?.[i] ?? Number(d));
-  const DECIMAL = /Deviation|Multiplier|Percent|step/i;
+  const DECIMAL = /deviation|Multiplier|Percent| AF/i;
   const clean = (label, x, d) => (!(x > 0) ? d : DECIMAL.test(label) ? Math.min(x, 100) : Math.min(500, Math.max(1, Math.round(x))));
   const calc = (k, a) => DEF[k][0](a, ...val(k));
-  const title = k => k.replace(/ \d+$/, '') + (fields(k).length ? ' (' + val(k).join(', ') + ')' : '');
+  const name = k => k.replace(/ \d+$/, '');
+  const title = k => name(k) + (fields(k).length ? ' (' + val(k).join(', ') + ')' : '');
 
   const COL = ['#FFB020', '#38BDF8', '#C084FC', '#F472B6'];
   const PANE = 72, panes = () => Object.keys(DEF).filter(k => on[k] && DEF[k][1]);
@@ -109,42 +110,65 @@ const Ind = (() => {
     g.restore();
   }
 
-  // the "fx" button at the bottom left of the chart, and its on / off menu
+  // the "Indicators" button, the list by type, and the settings window for one indicator
+  const BTN = 'min-height:40px;padding:6px 14px;border:1px solid rgba(255,255,255,.16);border-radius:10px;background:#1D1A2B;color:#fff;font:600 14px system-ui';
+  const MAIN = BTN + ';background:#00A84F;border-color:#00A84F';
+  const OSC = ['RSI 14', 'MACD', 'Stochastic', 'Williams %R', 'CCI 20', 'Momentum', 'Rate of change', 'Awesome Oscillator', 'Accelerator', 'Detrended price', 'TRIX'];
+  const VOLA = ['Bollinger Bands', 'Keltner Channels', 'Donchian Channel', 'Envelopes', 'ATR 14', 'Standard deviation'];
+  const OTHER = ['Ichimoku', 'Alligator', 'Fractals', 'Median price', 'Typical price', 'Weighted close'];
+  const GROUPS = [['Trend', Object.keys(DEF).filter(k => ![...OSC, ...VOLA, ...OTHER].includes(k))], ['Oscillators', OSC], ['Volatility', VOLA], ['Other', OTHER]];
+
+  let sheet = null;
+  const close = () => { if (sheet) sheet.remove(); sheet = null; };
+  function open(html, onClick) {
+    close();
+    sheet = document.createElement('div');
+    sheet.style.cssText = 'position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55)';
+    sheet.innerHTML = `<div style="width:100%;max-width:440px;max-height:80%;overflow-y:auto;box-sizing:border-box;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));border-radius:16px 16px 0 0;background:#12101C;color:#fff;font:14px system-ui;text-align:left">${html}</div>`;
+    sheet.onclick = e => { if (e.target === sheet) return close(); const b = e.target.closest('button'); if (b) onClick(b); };
+    document.body.appendChild(sheet);
+  }
+  const head = t => `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b style="font-size:17px">${t}</b><button type="button" data-x aria-label="Close" style="${BTN}">&#10005;</button></div>`;
+
+  function list(redraw) {
+    open(head('Indicators') + GROUPS.map(([g, keys]) => `<p style="margin:14px 0 6px;color:#A39DBD;font-weight:600">${g}</p>` + keys.map(k => `<button type="button" data-k="${k}" style="display:flex;justify-content:space-between;width:100%;margin-bottom:6px;${BTN}"><span>${name(k)}</span><span style="color:#34D399">${on[k] ? '&#10003; Added' : ''}</span></button>`).join('')).join(''),
+      b => ('x' in b.dataset ? close() : settings(b.dataset.k, redraw)));
+  }
+
+  function settings(k, redraw) {
+    const row = (label, input) => `<label style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">${label}${input}</label>`;
+    const box = 'width:110px;height:40px;box-sizing:border-box;padding:4px 10px;border:1px solid rgba(255,255,255,.2);border-radius:10px;background:#0B0A12;color:#fff;font:15px system-ui';
+    const form = (values, color) => {
+      open(head(name(k)) + fields(k).map(([label], i) => row(label, `<input type="number" inputmode="decimal" step="any" data-i="${i}" value="${values[i]}" style="${box}">`)).join('')
+        + row('Colour', `<input type="color" data-c value="${color}" style="${box}">`)
+        + `<div style="display:flex;gap:8px;margin-top:6px"><button type="button" data-ok style="flex:1;${MAIN}">${on[k] ? 'Apply' : 'Add'}</button>${on[k] ? `<button type="button" data-rm style="${BTN}">Remove</button>` : ''}</div>`
+        + `<button type="button" data-reset style="width:100%;margin-top:8px;${BTN}">Reset to default</button>`,
+      b => {
+        if ('x' in b.dataset) return list(redraw);
+        if ('reset' in b.dataset) return form(fields(k).map(f => Number(f[1])), COL[0]);
+        if ('ok' in b.dataset) {
+          const v = fields(k).map(([label, d], i) => clean(label, Number(sheet.querySelector(`[data-i="${i}"]`).value), Number(d)));
+          const c = sheet.querySelector('[data-c]').value;
+          set[k] = { v, c: c.toUpperCase() === COL[0] ? undefined : c }; on[k] = true;
+        } else on[k] = false;
+        save(); close(); redraw();
+      });
+    };
+    form(val(k), set[k]?.c || COL[0]);
+  }
+
   function button(cv, redraw) {
     const box = cv.parentElement;
     if (!box || !box.classList.contains('chartbox')) return;
     let w = box.querySelector('.indw');
     if (!w) {
-      w = document.createElement('div'); w.className = 'indw'; w.style.cssText = 'position:absolute;left:6px;z-index:2';
-      const btn = 'min-height:36px;padding:4px 12px;border:1px solid rgba(255,255,255,.14);border-radius:18px;background:rgba(21,19,31,.92);color:#fff;font:600 13px system-ui';
-      w.innerHTML = `<div hidden style="position:absolute;bottom:40px;left:0;white-space:nowrap"></div><button type="button" aria-label="Indicators" style="${btn}">fx</button>`;
-      const menu = w.firstChild;
-      let open = null;   // the indicator whose settings are showing
-      const inp = 'width:72px;min-height:32px;margin-left:8px;border:1px solid rgba(255,255,255,.2);border-radius:8px;background:#0B0A12;color:#fff;font:13px system-ui;padding:2px 6px';
-      const panel = k => `<div style="padding:8px 12px;margin-bottom:6px;background:#15131F;border-radius:12px;color:#fff;font:13px system-ui">${fields(k).map(([label], i) => `<label style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">${label}<input type="number" inputmode="decimal" step="any" data-i="${i}" value="${val(k)[i]}" style="${inp}"></label>`).join('')}<label style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">Colour<input type="color" data-c value="${set[k]?.c || COL[0]}" style="${inp}"></label><button type="button" data-reset style="${btn}">Reset to default</button></div>`;
-      const fill = () => {
-        const at = menu.scrollTop;
-        menu.innerHTML = Object.keys(DEF).map(k => `<div style="display:flex;gap:4px;margin-bottom:4px"><button type="button" data-k="${k}" aria-pressed="${!!on[k]}" style="flex:1;text-align:left;${btn}">${on[k] ? '&#10003;' : '&#9675;'} ${title(k)}</button><button type="button" data-s="${k}" aria-label="${k} settings" style="${btn}">&#9881;</button></div>` + (open === k ? panel(k) : '')).join('');
-        menu.style.maxHeight = Math.max(160, cv.clientHeight - 80) + 'px'; menu.style.overflowY = 'auto'; menu.scrollTop = at;
-      };
-      w.lastChild.onclick = () => { fill(); menu.hidden = !menu.hidden; };
-      menu.onclick = e => {
-        const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.k) on[b.dataset.k] = !on[b.dataset.k];
-        else if (b.dataset.s) open = open === b.dataset.s ? null : b.dataset.s;
-        else delete set[open];
-        save(); fill(); w._redraw();
-      };
-      menu.onchange = e => {
-        const el = e.target, mine = set[open] || (set[open] = {});
-        if ('c' in el.dataset) mine.c = el.value;
-        else { const [label, d] = fields(open)[el.dataset.i]; mine.v = val(open); mine.v[el.dataset.i] = clean(label, Number(el.value), Number(d)); }
-        save(); fill(); w._redraw();
-      };
+      w = document.createElement('button'); w.type = 'button'; w.className = 'indw'; w.textContent = 'Indicators';
+      w.style.cssText = 'position:absolute;left:6px;z-index:2;' + BTN;
+      w.onclick = () => list(w._redraw);
       box.appendChild(w);
     }
     w._redraw = redraw;
-    w.style.top = (cv.offsetTop + cv.clientHeight - 56) + 'px';
+    w.style.top = (cv.offsetTop + cv.clientHeight - 62) + 'px';
   }
   return { draw, button, height };
 })();
