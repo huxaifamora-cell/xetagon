@@ -104,7 +104,7 @@ const CopyTab = (() => {
   }
   // Open a section from the bar. Back goes up one level, and from a section's top page leaves to Home, as in Xtrader.
   function navTo(sec) {
-    stopPoll(); msg = ''; stack = [{ name: sec, params: {} }];
+    stopPoll(); msg = ''; adminPass = ''; stack = [{ name: sec, params: {} }];     // the Admin tab asks for the password every time
     window.scrollTo(0, 0); render();
   }
 
@@ -135,12 +135,18 @@ const CopyTab = (() => {
       adminPass = r.pass; me.adminLock = true; msg = make ? 'Password saved.' : ''; render();
     };
   }
+  // Putting the app away locks the admin pages too.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) adminPass = '';
+    else if (!adminPass && host && host.isConnected && secOf(cur().name) === 'admin-home' && !host.querySelector('#admpw')) render();
+  });
   async function render() {
     if (!host || !host.isConnected) { unbindBack(); return; }
     const my = ++seq, s = cur(), def = S[s.name];
     if (onDepth) onDepth(stack.length);
     if (!def) return go('discover', {}, true);
     try { if (!me) await loadMe(); } catch (e) { host.innerHTML = `<p class="down">${esc(e.message)}</p>`; return; }
+    if (secOf(s.name) !== 'admin-home') adminPass = '';     // left the admin pages: locked again
     if (secOf(s.name) === 'admin-home' && !(me.adminLock && Number(adminPass.split('.')[0]) > Date.now())) return askAdminPass();
     let data = null;
     if (def.load) { try { data = await def.load(s.params); } catch (e) { msg = e.message; data = null; } }
@@ -1720,7 +1726,7 @@ const CopyTab = (() => {
       navOn = false; host.innerHTML = '<div class="cs"><div class="cs-sk w40"></div><div class="cs-sk h90"></div><div class="cs-sk h90"></div><div class="cs-sk h90"></div></div>'; hapticOn(host); render();
     },
     openMaster(id) { pending = Number.isInteger(id) ? id : null; },       // a shared link: the next mount opens that master's page
-    unmount() { const was = !!host; stopPoll(); unbindBack(); host = null; if (was && navOn) PageNav.clear(); navOn = false; },
+    unmount() { adminPass = ''; const was = !!host; stopPoll(); unbindBack(); host = null; if (was && navOn) PageNav.clear(); navOn = false; },
     goBack() { if (host && host.isConnected) back(); },                       // the browser / phone Back (app.js)
   };
 })();
