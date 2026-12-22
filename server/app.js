@@ -588,12 +588,13 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (!can(uid, 'payouts')) { if (v.payments) delete v.payments.revenue; v.payouts = null; v.withdraw = null; }   // no earnings, wallet or payout details without that privilege
     return v;
   };
-  // The owner's list of admins: who they are and what each may do. Only the owner can see or change it.
+  // The list of admins: who they are and what each may do. The owner, and any admin the owner gave "Manage admins", can see and change it (within their own power).
   async function adminsApi(path, req, res, user) {
-    if (!isAdmin(user.id)) return json(res, 403, { error: 'Not allowed.' });
+    if (!can(user.id, 'admins')) return json(res, 403, { error: 'Not allowed.' });
     const label = (keys) => keys.map((k) => (PRIVILEGES.find((p) => p.key === k) || { label: k }).label.toLowerCase()).join(', ');
-    const view = () => ({ privileges: PRIVILEGES, max: MAX_ADMINS,
-      admins: admins.list().map((a) => ({ ...a, name: social.nameOf(a.id), byName: a.by ? social.nameOf(a.by) : '' })),
+    const tellOwner = (text) => (cfg.adminIds || []).filter((o) => o !== user.id).forEach((o) => dm(o, text));     // the owner hears about every change an admin makes
+    const view = () => ({ privileges: PRIVILEGES, max: MAX_ADMINS, owner: isAdmin(user.id), grantable: admins.grantable(user.id), canAdd: true,
+      admins: admins.list().map((a) => ({ ...a, name: social.nameOf(a.id), byName: a.by ? social.nameOf(a.by) : '', editable: admins.canManage(user.id, a.id) })),
       history: admins.history.slice(-30).reverse().map((h) => ({ ...h, name: social.nameOf(h.id), byName: h.by ? social.nameOf(h.by) : '' })) });
     if (path === '/api/admins' && req.method === 'GET') return json(res, 200, view());
     if (req.method !== 'POST') return json(res, 404, { error: 'Unknown request.' });
@@ -602,6 +603,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
       const r = admins.remove(id, user.id);
       if (!r.ok) return json(res, 400, { error: r.reason });
       dm(id, 'You are no longer an admin of Xetagon.');
+      tellOwner(`${social.nameOf(user.id)} removed ${social.nameOf(id)} as an admin.`);
       return json(res, 200, view());
     }
     if (path === '/api/admins') {
@@ -611,6 +613,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
       const r = admins.set(id, want, user.id);
       if (!r.ok) return json(res, 400, { error: r.reason });
       dm(id, r.added ? `You are now an admin of Xetagon. You can: ${label(r.perms)}. Find it in Copy trading, Settings, Admin.` : `Your admin privileges changed. You can now: ${label(r.perms)}.`);
+      tellOwner(`${social.nameOf(user.id)} ${r.added ? 'added' : 'changed'} ${social.nameOf(id)} as an admin: ${label(r.perms)}.`);
       return json(res, 200, view());
     }
     return json(res, 404, { error: 'Unknown request.' });
