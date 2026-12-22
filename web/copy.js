@@ -92,13 +92,15 @@ const CopyTab = (() => {
   // Primary nav = the bottom bar, the same PageNav Xtrader uses: Discover, Portfolio, Profile, Settings. Each section's own page is its submenu (cards for its pages).
   const NAV = [['discover', 'scope', 'Discover'], ['portfolio', 'pulse', 'My copies'], ['me', 'id', 'Master'], ['settings', 'bolt', 'Settings']];
   const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm', 'p-symbols'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub', 'slots', 'agents', 'a-apply', 'a-desk', 'buy', 'pay', 'orders', 'payouts'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols', 'admin', 'admin-slots', 'admin-settings', 'admins', 'admin-edit'] };
+  const ADMIN_TAB = ['admin-home', 'shield', 'Admin'];     // shown to admins only
+  SEC_OF['admin-home'] = ['admin-home', 'admin', 'admins', 'admin-edit', 'admin-slots', 'admin-settings'];
   const SEC_PRE = { portfolio: ['e-', 's-', 'x-'], me: ['m-'], settings: ['set-', 'help-', 'alert-', 'sym-', 'p-'] };
   const hit = (n, list) => list.some((x) => (x.endsWith('-') ? n.startsWith(x) : n === x));
   const secOf = (n) => { const k = Object.keys(SEC_OF); return k.find((x) => SEC_OF[x].includes(n)) || k.find((x) => hit(n, SEC_PRE[x] || [])) || 'discover'; };
   let navOn = false;
   function syncNav(name) {
     const sec = secOf(name);
-    if (!navOn) { PageNav.set(NAV.map(([k, ic, t]) => [k, t, IC[ic]]), sec, (k) => navTo(k), { label: 'Home', go: () => { stopPoll(); unbindBack(); if (onExit) onExit(); } }); navOn = true; } else PageNav.active(sec);
+    if (!navOn) { PageNav.set((me && me.admin ? [...NAV, ADMIN_TAB] : NAV).map(([k, ic, t]) => [k, t, IC[ic]]), sec, (k) => navTo(k), { label: 'Home', go: () => { stopPoll(); unbindBack(); if (onExit) onExit(); } }); navOn = true; } else PageNav.active(sec);
   }
   // Open a section from the bar. Back goes up one level, and from a section's top page leaves to Home, as in Xtrader.
   function navTo(sec) {
@@ -824,12 +826,7 @@ const CopyTab = (() => {
           + row('Confirm before auto-copy and live', 'Ask first on the risky switches', sw('cf', ls.get('cpyNoConfirm') !== '1'))
           + row('Alerts', 'Telegram messages', '', { go: 'alerts', chev: true }))
         + lab('Help')
-        + card(row('Help and support', 'How it works, glossary, report a problem', '', { go: 'set-help', chev: true }) + row('Community', 'Telegram and social links', '', { go: 'community', chev: true }))
-        + (me.admin ? lab('Admin') + card(
-          (canDo('engine') ? row('Copy engine', 'Status', '', { go: 'admin', chev: true }) : '')
-          + (SLOT_ADMIN.some(canDo) ? row('Agents and slots', 'Agents, slots, prices and payments', '', { go: 'admin-slots', chev: true }) : '')
-          + (canDo('settings') ? row('Owner settings', 'Switches, payouts, slots, links', '', { go: 'admin-settings', chev: true }) : '')
-          + (canDo('admins') ? row('Admins', me.owner ? 'Add admins and choose what each can do' : 'Add admins and give them privileges you have', '', { go: 'admins', chev: true }) : '')) : ''),
+        + card(row('Help and support', 'How it works, glossary, report a problem', '', { go: 'set-help', chev: true }) + row('Community', 'Telegram and social links', '', { go: 'community', chev: true })),
       wire(root) {
         const on = (k, fn) => { const el = root.querySelector(`[data-f="${k}"]`); if (el) el.addEventListener('click', fn); };
         on('hb', () => { ls.set('bj_stn_hidebal', balHidden() ? '0' : '1'); render(); });
@@ -837,6 +834,14 @@ const CopyTab = (() => {
         on('cf', () => { if (ls.get('cpyNoConfirm') !== '1') { ask('Turning this off means auto-copy and live accounts switch on without a warning. Turn it off?', () => { ls.set('cpyNoConfirm', '1'); render(); }); render(); } else { ls.del('cpyNoConfirm'); render(); } });
         const com = root.querySelector('[data-go="community"]'); if (com) com.onclick = () => setTab('barracks');
       } };
+  } };
+  // Admin has its own tab in the top menu, only for admins; each row shows only with its privilege.
+  S['admin-home'] = { draw() {
+    const rows = (canDo('engine') ? row('Copy engine', 'Status', '', { go: 'admin', chev: true }) : '')
+          + (SLOT_ADMIN.some(canDo) ? row('Agents and slots', 'Agents, slots, prices and payments', '', { go: 'admin-slots', chev: true }) : '')
+          + (canDo('settings') ? row('Owner settings', 'Switches, payouts, slots, links', '', { go: 'admin-settings', chev: true }) : '')
+          + (canDo('admins') ? row('Admins', me.owner ? 'Add admins and choose what each can do' : 'Add admins and give them privileges you have', '', { go: 'admins', chev: true }) : '');
+    return { sect: 'COPY TRADING · ADMIN', title: 'Admin', sub: 'Your admin tools.', body: me.admin && rows ? `<div class="cs-card">${rows}</div>` : '<p class="cs-empty">Not available.</p>' };
   } };
   S['set-acct'] = { draw() {
     const mm = me.master;
