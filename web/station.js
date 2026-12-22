@@ -24,6 +24,7 @@ const Station = (() => {
   let host = null, st = null, tabk = 'arsenal', scr = null, env = ls.get('bj_stn_env') === 'live' ? 'live' : 'demo', acct = '';
   let list = null, listKey = '', ins = null, tk = null, ops = null, opsOpen = false, posOpen = false, histOpen = false, opsTab = 'positions', histTab = 'mine', posTab = 'mine', hist = null, histRange = { k: '7', a: '', b: '' }, ed = null, prof = null, prPage = null, intel = null, itf = ls.get('bj_stn_tf') || 'h1';
   let q = '', grp = 'all', sub = 'all', allSel = false, opSel = null, opAll = false, quotes = {}, timer = null, seq = 0, queue = null, flashMsg = '', picking = false;
+  let guards = {};                                                      // trailing guards by position id (kept on the server)
   let favs = []; try { favs = JSON.parse(ls.get('bj_stn_fav') || '[]').filter(Number.isInteger); } catch { favs = []; }
 
   // ---- small helpers
@@ -508,7 +509,14 @@ const Station = (() => {
   const { GC, gexe, milo, gauge, swing } = Gauge;
   const edHtml = (p) => ed.mode === 'close'
     ? `<div class="st-ed"><label class="st-f"><span>Close lots<small>of ${p.lots}</small></span><input id="edLots" type="number" inputmode="decimal" step="any" value="${p.lots}"></label><div class="st-fuel"><i id="edBar" style="width:100%"></i></div><p class="small down" id="edErr" role="alert"></p><div class="row"><button class="btn sm danger" id="edGo">Close now</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`
-    : `<div class="st-ed"><label class="st-f"><span>Stop loss<small>Empty = none</small></span><input id="edSl" type="number" inputmode="decimal" step="any" value="${p.sl ?? ''}"></label><label class="st-f"><span>Take profit<small>Empty = none</small></span><input id="edTp" type="number" inputmode="decimal" step="any" value="${p.tp ?? ''}"></label><p class="small down" id="edErr" role="alert"></p><div class="row"><button class="btn sm" id="edGo">Save</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`;
+    : modEd(p);
+  // Modify: size, stop loss, take profit and the two trailing guards in one form. Only the fields you change are sent.
+  const edIn = (id, label, hint, v, extra = '') => `<label class="st-f"><span>${label}<small>${hint}</small></span><input id="${id}" type="number" inputmode="decimal" step="any" ${extra} value="${v ?? ''}"></label>`;
+  const modEd = (p) => { const g = guards[String(p.id)] || {};
+    return `<div class="st-ed">${edIn('edSize', 'Lot size', p.copied ? 'Copied trade: reduce only' : 'Raise to add, lower to close part', p.lots)}${edIn('edSl', 'Stop loss', 'Price. Empty = none', p.sl)}${edIn('edTp', 'Take profit', 'Price. Empty = none', p.tp)}`
+      + `${edIn('edTsl', 'Trailing stop loss %', 'Behind the best price. Empty = off', g.tsl, 'min="1"')}${edIn('edTslAt', 'Start at profit ($)', '0 or empty = at once', g.tslAt || '', 'min="0"')}`
+      + `${edIn('edTtp', 'Trailing take profit %', 'Closes on this pullback. Empty = off', g.ttp, 'min="1"')}${edIn('edTtpAt', 'Start at profit ($)', 'Needed for trailing take profit', g.ttpAt || '', 'min="0"')}`
+      + `<p class="small down" id="edErr" role="alert"></p><div class="row"><button class="btn sm" id="edGo">Save</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`; };
   const ordEd = (o) => `<div class="st-ed"><label class="st-f"><span>Price</span><input id="edPx" type="number" inputmode="decimal" step="any" value="${o.price ?? ''}"></label><label class="st-f"><span>Stop loss</span><input id="edSl" type="number" inputmode="decimal" step="any" value="${o.sl ?? ''}"></label><label class="st-f"><span>Take profit</span><input id="edTp" type="number" inputmode="decimal" step="any" value="${o.tp ?? ''}"></label><p class="small down" id="edErr" role="alert"></p><div class="row"><button class="btn sm" id="edGo">Save</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`;
   const isSel = (id) => opSel !== null && String(opSel) === String(id);
   // Position card bar: stop loss at one end, take profit at the other, a tick where it opened and a dot at the live price.
@@ -519,23 +527,24 @@ const Station = (() => {
   const hBar = (o, mx) => `<div class="hbar" aria-hidden="true"><i class="${Number(o.pnl) >= 0 ? 'up' : 'down'}" style="width:${Math.max(4, Math.round((Math.abs(Number(o.pnl) || 0) / (mx || 1)) * 100))}%"></i></div>`;
   const posBtns = (id) => `<div class="row st-pbtns"><button class="btn sm" data-act="mod" data-id="${id}">Modify</button><button class="btn sm danger" data-act="close" data-id="${id}">Close</button></div>`;
   const gCard = (o, kind, mx) => {
+    if (kind !== 'his' && isSel(o.id)) return kind === 'pos' ? detPos(o) : detOrd(o);
     const sideTag = `${kind === 'ord' ? o.type + ' ' : ''}${o.side} ${o.lots}`;
-    return `<div class="st-gc ${o.side === 'BUY' ? 'b' : 's'}${isSel(o.id) && kind !== 'his' ? ' sel' : ''}" data-gid="${kind === 'his' ? '' : o.id}" data-pid="${kind === 'pos' ? o.id : ''}" data-kind="${kind}"${kind === 'his' ? '' : ' role="button" tabindex="0"'}>${kind === 'pos' ? rBar(o) : kind === 'his' ? hBar(o, mx) : ''}
+    return `<div class="st-gc ${o.side === 'BUY' ? 'b' : 's'}" data-gid="${kind === 'his' ? '' : o.id}" data-pid="${kind === 'pos' ? o.id : ''}" data-kind="${kind}"${kind === 'his' ? '' : ' role="button" tabindex="0"'}>${kind === 'pos' ? rBar(o) : kind === 'his' ? hBar(o, mx) : ''}
       <b>${esc(o.symbol)}</b>${o.copied ? '<em class="st-bot st-copy">Copy</em>' : ''}<small>${sideTag}</small>
-      ${kind === 'pos' ? `<span class="st-pl ${cls(o.pnl)}" data-pl>${o.pnl === null ? '-' : money(o.pnl)}</span>` : kind === 'ord' ? `<span class="px">${fx(o.price, o.digits)}</span><i class="st-stby">Waiting</i>` : `<span class="st-pl ${cls(o.pnl)}">${money(o.pnl)}</span><small>${fx(o.entry, o.digits)} &rarr; ${fx(o.exit, o.digits)}</small><small>${o.time ? new Date(o.time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</small>${o.copied ? `<small class="st-from">from <b>${o.master ? esc(o.master) : 'a master trader'}</b></small>` : ''}`}${kind === 'pos' && !isSel(o.id) ? posBtns(o.id) : ''}</div>`;
+      ${kind === 'pos' ? `<span class="st-pl ${cls(o.pnl)}" data-pl>${o.pnl === null ? '-' : money(o.pnl)}</span>` : kind === 'ord' ? `<span class="px">${fx(o.price, o.digits)}</span><i class="st-stby">Waiting</i>` : `<span class="st-pl ${cls(o.pnl)}">${money(o.pnl)}</span><small>${fx(o.entry, o.digits)} &rarr; ${fx(o.exit, o.digits)}</small><small>${o.time ? new Date(o.time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</small>${o.copied ? `<small class="st-from">from <b>${o.master ? esc(o.master) : 'a master trader'}</b></small>` : ''}`}${kind === 'pos' ? posBtns(o.id) : ''}</div>`;
   };
-  const detPos = (p) => `<div class="st-det" data-pid="${p.id}"><div class="st-ph"><b>${esc(p.symbol)}</b><em class="st-side ${p.side === 'BUY' ? 'b' : 's'}">${p.side} ${p.lots}</em>${p.mine ? '<em class="st-bot">Station</em>' : ''}${p.copied ? '<em class="st-bot st-copy">Copy</em>' : ''}<span class="st-pl ${cls(p.pnl)}" data-pl>${p.pnl === null ? '-' : money(p.pnl)}</span></div>${p.copied ? fromHtml(p.master) : ''}${rBar(p)}
-    <div class="st-pr small">entry <span class="px">${fx(p.entry, p.digits)}</span> &rarr; now <span class="px" data-now>${p.price === null ? '-' : fx(p.price, p.digits)}</span> &middot; SL <span class="px">${p.sl ? fx(p.sl, p.digits) : 'none'}</span> &middot; TP <span class="px">${p.tp ? fx(p.tp, p.digits) : 'none'}</span></div>
+  const openAttrs = (o, kind) => `class="st-gc open ${o.side === 'BUY' ? 'b' : 's'} sel" data-gid="${o.id}" data-kind="${kind}" tabindex="0"`;
+  const trailTxt = (id) => { const g = guards[String(id)]; if (!g) return ''; const one = (n, pc, at) => (pc > 0 ? `${n} ${pc}%${at > 0 ? ' from +$' + at : ''}` : ''); return `<div class="st-pr small">${[one('Trailing SL', g.tsl, g.tslAt), one('Trailing TP', g.ttp, g.ttpAt)].filter(Boolean).join(' &middot; ')}</div>`; };
+  const detPos = (p) => `<div ${openAttrs(p, 'pos')} data-pid="${p.id}"><div class="st-ph"><b>${esc(p.symbol)}</b><em class="st-side ${p.side === 'BUY' ? 'b' : 's'}">${p.side} ${p.lots}</em>${p.mine ? '<em class="st-bot">Station</em>' : ''}${p.copied ? '<em class="st-bot st-copy">Copy</em>' : ''}<span class="st-pl ${cls(p.pnl)}" data-pl>${p.pnl === null ? '-' : money(p.pnl)}</span></div>${p.copied ? fromHtml(p.master) : ''}${rBar(p)}
+    <div class="st-pr small">entry <span class="px">${fx(p.entry, p.digits)}</span> &rarr; now <span class="px" data-now>${p.price === null ? '-' : fx(p.price, p.digits)}</span> &middot; SL <span class="px">${p.sl ? fx(p.sl, p.digits) : 'none'}</span> &middot; TP <span class="px">${p.tp ? fx(p.tp, p.digits) : 'none'}</span></div>${trailTxt(p.id)}
     ${ed && ed.kind === 'pos' && String(ed.id) === String(p.id) ? edHtml(p) : posBtns(p.id)}</div>`;
-  const detOrd = (o) => `<div class="st-det"><div class="st-ph"><b>${esc(o.symbol)}</b><em class="st-side ${o.side === 'BUY' ? 'b' : 's'}">${o.type} ${o.side} ${o.lots}</em><span class="px st-pl">${fx(o.price, o.digits)}</span></div>
+  const detOrd = (o) => `<div ${openAttrs(o, 'ord')}><div class="st-ph"><b>${esc(o.symbol)}</b><em class="st-side ${o.side === 'BUY' ? 'b' : 's'}">${o.type} ${o.side} ${o.lots}</em><span class="px st-pl">${fx(o.price, o.digits)}</span></div>
     <div class="st-pr small">SL <span class="px">${o.sl ? fx(o.sl, o.digits) : 'none'}</span> &middot; TP <span class="px">${o.tp ? fx(o.tp, o.digits) : 'none'}</span></div>
     ${ed && ed.kind === 'ord' && String(ed.id) === String(o.id) ? ordEd(o) : `<div class="row"><button class="btn sm" data-act="omod" data-id="${o.id}">Edit</button><button class="btn sm danger" data-act="ocancel" data-id="${o.id}">Cancel order</button></div>`}</div>`;
   // Positions and history run down the page in one column, newest on top (positions by when they opened, history by when they closed). Orders keep two columns.
-  const gGrid = (list_, kind, det, mx) => {
-    const one = kind !== 'ord', key = kind === 'pos' ? 'opened' : 'time', xs = one ? [...list_].sort((a, b) => (Number(b[key]) || 0) - (Number(a[key]) || 0)) : list_, per = one ? 1 : 2;
-    let out = `<div class="st-gg${one ? ' one' : ''}">`;
-    xs.forEach((o, i) => { out += gCard(o, kind, mx); const row = xs.slice(i - (i % per), i + 1); if (kind !== 'his' && (i % per === per - 1 || i === xs.length - 1) && row.some((x) => isSel(x.id))) out += det(row.find((x) => isSel(x.id))); });
-    return out + '</div>';
+  const gGrid = (list_, kind, mx) => {
+    const one = kind !== 'ord', key = kind === 'pos' ? 'opened' : 'time', xs = one ? [...list_].sort((a, b) => (Number(b[key]) || 0) - (Number(a[key]) || 0)) : list_;
+    return `<div class="st-gg${one ? ' one' : ''}">${xs.map((o) => gCard(o, kind, mx)).join('')}</div>`;
   };
   // opsTable: the Ops header as a periodic table. Every stat is an element tile (number, symbol, value, name) painted like the Markets hexes: its own colour from the HXC palette at a 22% fill with a solid outline. Positions, Orders and History are tiles too.
   // opsTable: the Ops header: READOUTS only (balance, account, P/L, margin, open), tiles to look at. The Positions / Orders / History buttons are the sub-menu bar at the bottom (showSubBar).
@@ -561,9 +570,13 @@ const Station = (() => {
     const T = [['positions', 'Positions', o.positions.length, `${o.positions.length} open`, '#8FD14F'], ['orders', 'Orders', o.orders.length, `${o.orders.length} pending`, '#E3C16A'], ['history', 'History', 'LOG', 'All closed trades', '#8DC3FF']];
     return `<div class="cs-tgs pa-tgs">${T.map(([k, name, n, subtxt, col]) => `<button type="button" class="cs-tg${n ? ' has' : ''}" style="--c:${col}" data-os="${k}"><i class="cs-tg-hole"></i><em class="cs-tg-bdg">${n}</em><span class="cs-tg-in"><span class="cs-tg-ic"><svg class="cs-i" viewBox="0 0 24 24" aria-hidden="true">${OPS_IC[k]}</svg></span><b>${name}</b><small>${subtxt}</small></span></button>`).join('')}</div>`;
   };
+  const loadGuards = async () => { try { const r = await get('guards'); guards = Object.fromEntries((r.guards || []).map((g) => [String(g.positionId), g])); } catch { /* keep the last ones */ } };
+  const guardSig = () => JSON.stringify(Object.values(guards).map((g) => [g.positionId, g.tsl, g.tslAt, g.ttp, g.ttpAt]));
   async function drawOps(my) {
     const sub = (k, t, n) => `<button data-os="${k}" class="${opsTab === k ? 'on' : ''}">${t}${n === undefined ? '' : ` <span>${n}</span>`}</button>`;
     if (!ops) { body().innerHTML = '<p class="mut">Loading...</p>'; ops = await get('operations'); if (my !== seq || !alive()) return; }
+    await loadGuards(); if (my !== seq || !alive()) return;
+    let gSig = guardSig();
     const paint = () => {
       if (!alive() || tabk !== 'operations') return;
       const o = ops;
@@ -580,10 +593,10 @@ const Station = (() => {
         if (!posOpen) return twoTags('data-pt', [['mine', 'My trades', me.length, `${me.length} open`, '#8FD14F', TW_IC.mine], ['copied', 'Copied trades', cp.length, `${cp.length} open`, '#E3C16A', TW_IC.copied]]);
         return ''
           + (xs.length ? '<p class=\"small st-key\">Bar: stop loss at one end, take profit at the other &middot; white tick = entry &middot; dot = live price &middot; tap a trade</p>' : '')
-          + secHtml(copied ? 'Copied trades' : 'My trades', gGrid(xs, 'pos', detPos), xs.some((p) => p.pnl !== null) ? sumPl(xs) : null, copied ? 'No copied trades open.' : 'No personal trades open.', xs.length)
+          + secHtml(copied ? 'Copied trades' : 'My trades', gGrid(xs, 'pos'), xs.some((p) => p.pnl !== null) ? sumPl(xs) : null, copied ? 'No copied trades open.' : 'No personal trades open.', xs.length)
           + (o.positions.length > 1 ? (opAll ? `<div class=\"row st-allrow\"><button class=\"btn sm danger\" id=\"opAll\">Confirm: close all ${o.positions.length}</button><button class=\"btn sm ghost\" id=\"opCover\">Keep open</button></div>` : '<div class=\"row st-allrow\"><button class=\"btn sm st-guard\" id=\"opLift\">Close all positions</button></div>') : '');
       })();
-      else if (opsTab === 'orders') inner = o.orders.length ? gGrid(o.orders, 'ord', detOrd) : '<p class="mut">No pending orders.</p>';
+      else if (opsTab === 'orders') inner = o.orders.length ? gGrid(o.orders, 'ord') : '<p class="mut">No pending orders.</p>';
       else inner = hist ? histHtml() : '<p class="mut">Loading...</p>';
       const bar = `<div class="st-bar"><button class="st-back" id="opBk" aria-label="Back">${svg('back')}</button><b>${opsTab === 'positions' ? (posOpen ? (posTab === 'copied' ? 'Copied trades' : 'My trades') : 'Positions') : opsTab === 'history' ? (histOpen ? (histTab === 'copied' ? 'Copied history' : 'My history') : 'History') : 'Orders'}</b></div>`;
       body().innerHTML = `${bar}${opsTab === 'positions' && posOpen ? opsTable(o) : ''}${inner}`;   // the periodic table is for the Positions pages only
@@ -602,7 +615,7 @@ const Station = (() => {
       const tabs = picker;
       if (!xs.length) return `${tabs}<p class="mut">No ${copied ? 'copied' : 'personal'} trades closed in this period.</p>`;
       const mx = Math.max(1, ...xs.map((t) => Math.abs(Number(t.pnl) || 0))), total = sumPl(xs);
-      return `${tabs}<p class="small">${xs.length} trades &middot; result <b class="${cls(total)}">${money(total)}</b> &middot; the needle is locked where each trade ended: left = loss, right = profit</p>${gGrid(xs, 'his', null, mx)}`;
+      return `${tabs}<p class="small">${xs.length} trades &middot; result <b class="${cls(total)}">${money(total)}</b> &middot; the needle is locked where each trade ended: left = loss, right = profit</p>${gGrid(xs, 'his', mx)}`;
     };
     // reads the chosen period a piece at a time and draws as it arrives; picking another period drops the old read
     const loadHist = async (repaint) => {
@@ -628,7 +641,7 @@ const Station = (() => {
       body().querySelectorAll('#hrA,#hrB').forEach((i) => i.onchange = () => { histRange[i.id === 'hrA' ? 'a' : 'b'] = i.value; });
       const go_ = document.getElementById('hrGo'); if (go_) go_.onclick = () => { if (!histRange.a || !histRange.b || histRange.a > histRange.b) return tell('Choose a From date and a To date, with From first.'); loadHist(repaint); };
       body().querySelectorAll('[data-ht]').forEach((b) => b.onclick = () => { histTab = b.dataset.ht; histOpen = true; repaint(); });
-      body().querySelectorAll('.st-gc[data-gid]:not([data-gid=""])').forEach((c) => { const t = () => { opSel = isSel(c.dataset.gid) ? null : c.dataset.gid; ed = null; repaint(); }; c.onclick = t; c.onkeydown = (e) => { if (e.key === 'Enter' && e.target === c) t(); }; });
+      body().querySelectorAll('.st-gc[data-gid]:not([data-gid=""])').forEach((c) => { const t = () => { opSel = isSel(c.dataset.gid) ? null : c.dataset.gid; ed = null; repaint(); }; c.onclick = (e) => { if (!e.target.closest('button, input, label, .st-ed')) t(); }; /* tapping the form or a button never folds the card */ c.onkeydown = (e) => { if (e.key === 'Enter' && e.target === c) t(); }; });
       const showEd = () => { const el = body().querySelector('.st-ed'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
       body().querySelectorAll('[data-act]').forEach((b) => b.onclick = (e) => {
         e.stopPropagation();                                              // a button on a card must not also toggle the card
@@ -643,7 +656,7 @@ const Station = (() => {
       if (go2) go2.onclick = () => {
         const v = (id) => { const el = document.getElementById(id); return el ? (el.value.trim() === '' ? null : num(el.value)) : undefined; };
         if (ed.kind === 'pos' && ed.mode === 'close') { const lots_ = v('edLots'), p = ops.positions.find((x) => String(x.id) === String(ed.id)); ask(`Close ${lots_ || p.lots} lot ${p.symbol}?${env === 'live' ? '\nLIVE ACCOUNT (real money)' : ''}`, () => act('close', { positionId: ed.id, lots: lots_ }, 'Closed.', repaint)); }
-        else if (ed.kind === 'pos') act('amend', { positionId: ed.id, sl: v('edSl'), tp: v('edTp') }, 'Stop loss and take profit updated.', repaint);
+        else if (ed.kind === 'pos') savePos(repaint);
         else act('amend-order', { orderId: ed.id, price: v('edPx'), sl: v('edSl'), tp: v('edTp') }, 'Order updated.', repaint);
       };
       const lift = document.getElementById('opLift'); if (lift) lift.onclick = () => { opAll = true; repaint(); };
@@ -656,12 +669,50 @@ const Station = (() => {
       catch (e) { tell(e.message); const el = document.getElementById('edErr'); if (el) el.textContent = e.message; }
       every(refreshOps, 3000);
     };
+    const savePos = (repaint) => {
+      const p = ops.positions.find((x) => String(x.id) === String(ed.id)), id = ed.id;
+      const fail = (t) => { tell(t); const el = document.getElementById('edErr'); if (el) el.textContent = t; };
+      if (!p) return fail('That position is already closed.');
+      const el = (k) => document.getElementById(k), changed = (k) => el(k).value.trim() !== el(k).defaultValue;
+      const val = (k) => (el(k).value.trim() === '' ? null : num(el(k).value));
+      const stops = {}, trail = {};
+      if (changed('edSl')) stops.sl = val('edSl');
+      if (changed('edTp')) stops.tp = val('edTp');
+      for (const [f, k] of [['tsl', 'edTsl'], ['tslAt', 'edTslAt'], ['ttp', 'edTtp'], ['ttpAt', 'edTtpAt']]) if (changed(k)) trail[f] = val(k);
+      for (const f of ['tsl', 'ttp']) if (trail[f] !== undefined && trail[f] !== null && !(Number.isInteger(trail[f]) && trail[f] >= 1)) return fail('A trailing percentage is a whole number, 1 or more.');
+      if (val('edTtp') > 0 && !(val('edTtpAt') > 0)) return fail('A trailing take profit needs a starting profit above 0.');
+      const size = val('edSize'), diff = changed('edSize') ? Number(((size ?? 0) - p.lots).toFixed(6)) : 0;
+      if (changed('edSize') && !(size > 0)) return fail('Lot size must be above 0. To close the whole trade, use Close.');
+      if (diff > 0 && p.copied) return fail('Lots cannot be added to a copied trade. You can reduce it.');
+      const steps = [];
+      if (Object.keys(stops).length) steps.push(['Stop loss / take profit', 'amend', { positionId: id, ...stops }]);
+      if (Object.keys(trail).length) steps.push(['Trailing', 'guard', { positionId: String(id), ...trail }]);
+      if (diff > 0) steps.push(['Lot size', 'add', { positionId: id, lots: diff, token: token() }]);
+      if (diff < 0) steps.push(['Lot size', 'close', { positionId: id, lots: -diff }]);
+      if (!steps.length) { ed = null; return repaint(); }
+      const run = async () => {
+        const btn = el('edGo'); if (btn) btn.disabled = true;
+        tell(''); stopTimer(); const done = [], msgs = []; let error = '', ordered = false;
+        for (const [name, path, b] of steps) {
+          const order = path !== 'guard';                                     // the server takes one order a second
+          try { if (order && ordered) await new Promise((r) => setTimeout(r, 1100)); const r = await post(path, b); ordered = ordered || order; done.push(name); if (r.message) msgs.push(r.message); }
+          catch (e) { error = `${name} was not changed: ${e.message}${done.length ? ' Already saved: ' + done.join(', ') + '.' : ''}`; break; }
+        }
+        try { ops = await get('operations'); await loadGuards(); gSig = guardSig(); } catch { /* the next tick reads them */ }
+        hist = null;
+        if (!error) { ed = null; tell(msgs.join(' ')); repaint(); }
+        else { if (done.length) repaint(); fail(error); if (btn) btn.disabled = false; }   // saved parts show at once; the rest stays in the form to try again
+        every(refreshOps, 3000);
+      };
+      if (!diff) return run();
+      ask(`${diff > 0 ? 'Add' : 'Close'} ${Math.abs(diff)} lot ${diff > 0 ? 'to' : 'of'} ${p.side} ${p.symbol}?${diff > 0 ? '\nAdded at the current market price.' : ''}${env === 'live' ? '\nLIVE ACCOUNT (real money)' : ''}`, run);
+    };
     const refreshOps = async () => {
       if (!alive() || tabk !== 'operations' || scr) return;
       try {
-        const n = await get('operations'); if (tabk !== 'operations') return;
+        const n = await get('operations'); await loadGuards(); if (tabk !== 'operations') return;
         const sig = n.positions.map((p) => p.id + '|' + p.sl + '|' + p.tp + '|' + p.lots).join(',') + '#' + n.orders.map((x) => x.id + '|' + x.price + '|' + x.sl + '|' + x.tp).join(','); ops = n;
-        if (sig !== sigOf && !ed) return paint();
+        if ((sig !== sigOf || guardSig() !== gSig) && !ed) { gSig = guardSig(); return paint(); }
         for (const p of n.positions) {
           body().querySelectorAll(`[data-pid="${p.id}"]`).forEach((row) => { const pl = row.querySelector('[data-pl]'); if (pl) { pl.textContent = p.pnl === null ? '-' : money(p.pnl); pl.className = 'st-pl ' + cls(p.pnl); } const nw = row.querySelector('[data-now]'); if (nw) nw.textContent = p.price === null ? '-' : fx(p.price, p.digits);
             const rb = row.querySelector('.rbar[data-sp]'); if (rb && p.price !== null) { const m = rb.querySelector('[data-rn]'), lo = Number(rb.dataset.lo), sp = Number(rb.dataset.sp); if (m && sp > 0) { m.style.left = Math.max(0, Math.min(100, ((p.price - lo) / sp) * 100)) + '%'; m.className = 'rb-n ' + (p.pnl >= 0 ? 'up' : 'down'); } }
