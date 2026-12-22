@@ -478,6 +478,31 @@ export class CTraderDesk {
     if (isError(r)) throw bad('cTrader refused the change: ' + errorText(r), 422);
     return { ok: true, sl: nsl, tp: ntp, message: 'Stop loss and take profit updated.' };
   }
+  // Add lots to an open position: a market order on the same side that names the position (cTrader then grows that position).
+  async addVolume(tgId, env, acct, { positionId, lots, token } = {}) {
+    const e = await this.#entry(tgId, env, acct);
+    const dup = this.#token(tgId, token); if (dup) return dup;
+    try {
+      this.#gate(tgId, e);
+      const { positions } = await this.#book(e), p = positions.find((x) => String(x.positionId) === String(positionId));
+      if (!p) throw bad('That position is already closed.', 404);
+      const td = p.tradeData;
+      // the copy engine closes a copy by the size it opened, so lots added here could be left open when the master closes
+      if (this.#origin(tgId, p.positionId, td).copied) throw bad('Lots cannot be added to a copied trade. You can reduce it, or place your own trade.');
+      const d = await this.#detail(e, td.symbolId), add = num(lots);
+      if (add === null || add <= 0) throw bad('Enter the volume in lots.');
+      const volume = Math.round(add * d.lotSize / d.stepVolume) * d.stepVolume;
+      if (volume < d.minVolume) throw bad(`The smallest amount you can add is ${d.minLots} lot.`);
+      if (Number(td.volume) + volume > d.maxVolume) throw bad(`The largest volume for ${d.name} is ${round(d.maxVolume / d.lotSize, 4)} lot.`);
+      const isFill = (x) => x.payloadType === PT.EXECUTION_EVENT && x.payload && nameOf(EXEC, x.payload.executionType) === 'ORDER_FILLED' && x.payload.position && String(x.payload.position.positionId) === String(positionId) && !(x.payload.order && x.payload.order.closingOrder);
+      const waiting = this.#waitFor(e, isFill, this.settleMs);
+      const r = await e.ses.ask(PT.NEW_ORDER_REQ, { ctidTraderAccountId: e.acct.id, symbolId: Number(td.symbolId), orderType: TYPE.market, tradeSide: SIDE_NAME[td.tradeSide] === 'BUY' ? 1 : 2, volume, positionId: p.positionId }, 15000);
+      if (isError(r)) { waiting.catch?.(() => {}); throw bad('cTrader refused the order: ' + errorText(r), 422); }
+      const fill = isFill(r) ? r : await waiting, added = round(volume / d.lotSize, 4);
+      const out = fill ? { ok: true, addedLots: added, message: `Added ${added} lot.` } : { ok: true, pending: true, message: 'The order was accepted but no fill came back yet. Check Trades.' };
+      return this.#remember(tgId, token, out);
+    } catch (err) { this.tokens.delete(`${tgId}|${token}`); throw err; }
+  }
   async cancelOrder(tgId, env, acct, { orderId } = {}) {
     const e = await this.#entry(tgId, env, acct); this.#gate(tgId, e);
     const r = await e.ses.ask(PT.CANCEL_ORDER_REQ, { ctidTraderAccountId: e.acct.id, orderId }, 15000);

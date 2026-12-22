@@ -460,6 +460,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
           return json(res, 200, { ok: true, guard: g ? guardView(g) : null, message: g ? 'Trailing stop / take profit saved. The server watches it, even with the app closed.' : 'Trailing stop / take profit removed.' });
         }
         if (sub === 'close') return json(res, 200, await desk.close(uid, benv, bacct, b));
+        if (sub === 'add') return json(res, 200, await desk.addVolume(uid, benv, bacct, b));
         if (sub === 'close-all') return json(res, 200, await desk.closeAll(uid, benv, bacct));
         if (sub === 'amend') return json(res, 200, await desk.amend(uid, benv, bacct, b));
         if (sub === 'cancel') return json(res, 200, await desk.cancelOrder(uid, benv, bacct, b));
