@@ -787,6 +787,7 @@ textarea.cs-in{font-family:var(--body);resize:vertical}
 #tkPriceRow[hidden],#tkTrail[hidden]{display:none}
 /* Operations: fuel gauges */
 .st-gg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.st-gg.one{grid-template-columns:minmax(0,1fr)}
 .st-gc{padding:6px 8px 8px;background:var(--card);border:1px solid var(--edge);text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
 .st-gc[data-kind=his]{cursor:default}.st-gc.sel{border-color:var(--gold)}
 .st-gc b{font:700 16px var(--head);letter-spacing:1px;text-transform:uppercase}

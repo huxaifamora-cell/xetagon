@@ -529,7 +529,13 @@ const Station = (() => {
   const detOrd = (o) => `<div class="st-det"><div class="st-ph"><b>${esc(o.symbol)}</b><em class="st-side ${o.side === 'BUY' ? 'b' : 's'}">${o.type} ${o.side} ${o.lots}</em><span class="px st-pl">${fx(o.price, o.digits)}</span></div>
     <div class="st-pr small">SL <span class="px">${o.sl ? fx(o.sl, o.digits) : 'none'}</span> &middot; TP <span class="px">${o.tp ? fx(o.tp, o.digits) : 'none'}</span></div>
     ${ed && ed.kind === 'ord' && String(ed.id) === String(o.id) ? ordEd(o) : `<div class="row"><button class="btn sm" data-act="omod" data-id="${o.id}">Edit</button><button class="btn sm danger" data-act="ocancel" data-id="${o.id}">Cancel order</button></div>`}</div>`;
-  const gGrid = (list_, kind, det, mx) => { let out = '<div class="st-gg">'; list_.forEach((o, i) => { out += gCard(o, kind, mx); if (kind !== 'his' && (i % 2 === 1 || i === list_.length - 1) && list_.slice(i - (i % 2), i + 1).some((x) => isSel(x.id))) out += det(list_.find((x) => isSel(x.id))); }); return out + '</div>'; };
+  // Positions and history run down the page in one column, newest on top (positions by when they opened, history by when they closed). Orders keep two columns.
+  const gGrid = (list_, kind, det, mx) => {
+    const one = kind !== 'ord', key = kind === 'pos' ? 'opened' : 'time', xs = one ? [...list_].sort((a, b) => (Number(b[key]) || 0) - (Number(a[key]) || 0)) : list_, per = one ? 1 : 2;
+    let out = `<div class="st-gg${one ? ' one' : ''}">`;
+    xs.forEach((o, i) => { out += gCard(o, kind, mx); const row = xs.slice(i - (i % per), i + 1); if (kind !== 'his' && (i % per === per - 1 || i === xs.length - 1) && row.some((x) => isSel(x.id))) out += det(row.find((x) => isSel(x.id))); });
+    return out + '</div>';
+  };
   // opsTable: the Ops header as a periodic table. Every stat is an element tile (number, symbol, value, name) painted like the Markets hexes: its own colour from the HXC palette at a 22% fill with a solid outline. Positions, Orders and History are tiles too.
   // opsTable: the Ops header: READOUTS only (balance, account, P/L, margin, open), tiles to look at. The Positions / Orders / History buttons are the sub-menu bar at the bottom (showSubBar).
   const opsTable = (o) => {
