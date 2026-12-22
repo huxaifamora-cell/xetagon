@@ -10,6 +10,12 @@ const DAY = 86_400_000, KEEP_CLOSED = 150, KEEP_OPEN = 60, NOTE_MAX = 140, VERIF
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 const key = (f, m) => `${f}>${m}`;
 
+// A follower's history, newest first. Closed copies and skipped or failed ones are counted apart, so many skips never push results off the list.
+export function trimHistory(list) {
+  let closed = 0, other = 0;
+  return list.filter((e) => (e.state === 'closed' ? ++closed <= 50 : ++other <= 20));
+}
+
 export class CopyLedger {
   constructor({ now = () => Date.now() } = {}) {
     this.now = now;

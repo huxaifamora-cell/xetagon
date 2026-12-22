@@ -28,7 +28,7 @@ import { Payouts } from './payouts.js';
 import { Settings } from './settings.js';
 import { AdminRoster, PRIVILEGES, MAX_ADMINS } from './admins.js';
 import { createChain, TonPrice } from './tonchain.js';
-import { CopyLedger } from './copyledger.js';
+import { CopyLedger, trimHistory } from './copyledger.js';
 import { Service, formatAlert, formatSniperAlert, isSmcAlert } from './service.js';
 const renderChart = () => null;
 const SmcFeed = null, SMC_TF = {};
@@ -533,7 +533,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
   const activity = (id) => {
     const a = engine.view(id), c = ctEngine.view(id);
     return { mode: engine.mode, offers: [...a.offers.map((o) => ({ ...o, platform: 'deriv' })), ...c.offers], open: [...a.open.map((o) => ({ ...o, platform: 'deriv' })), ...c.open],
-      recent: [...a.recent.map((r) => ({ ...r, platform: r.platform || 'deriv' })), ...c.recent].sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, 10), lostToday: Math.round((a.lostToday + c.lostToday) * 100) / 100,
+      recent: trimHistory([...a.recent.map((r) => ({ ...r, platform: r.platform || 'deriv' })), ...c.recent].sort((x, y) => (y.at || 0) - (x.at || 0))), lostToday: Math.round((a.lostToday + c.lostToday) * 100) / 100,
       closed: { demo: ledger.closedCopies(id, 'demo'), live: ledger.closedCopies(id, 'live') } };
   };
   const shareUrl = (m) => (cfg.miniAppLink ? `${cfg.miniAppLink}?startapp=copy_${m}` : cfg.webappUrl ? `${cfg.webappUrl}/?copy=${m}` : null);

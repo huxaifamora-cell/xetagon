@@ -15,7 +15,7 @@ import { randomBytes } from 'node:crypto';
 import { CtSession, PT, isError, errorText } from './ctraderws.js';
 import { EXEC, POSITION, nameOf } from './ctraderlink.js';
 import { symbolAllowed } from './copysocial.js';
-import { CopyLedger } from './copyledger.js';
+import { CopyLedger, trimHistory } from './copyledger.js';
 import { effectiveExits, riskVolume, capVolume, pipSize, profitPips, trailStart, breakEvenStop, improvesStop, inSessions, weekendClosed, weekendCloseAt, newsState, symbolOff, symbolPref, riskFor, normSymbol, SESSION_NAMES } from './copyrisk.js';
 
 const OFFER_MS = 60_000, TICK_MS = 15_000, MAX_CLOSE_TRIES = 10;
@@ -46,7 +46,7 @@ export class CTraderCopyEngine {
     this.done = new Map();       // follower id -> [{ pos, master, symbol, at }]: the last closed copies, so History can still say whose trade a copy was
     this.offers = new Map();
     this.loss = new Map();       // follower id -> { day, spent }
-    this.recent = new Map();     // follower id -> last 20 results
+    this.recent = new Map();     // follower id -> history (see trimHistory)
     this.streak = new Map();     // follower id -> { losses, until }: losses in a row and the end of a cooldown
     this.mon = new Map();        // "follower:env" -> price watcher for break-even / partial take profit
     this.eqAt = new Map();       // follower id -> when equity was last read for the equity stop
@@ -56,7 +56,7 @@ export class CTraderCopyEngine {
   // kind: opened | closed | skipped | errors | notes | master. A person can mute any kind (Copy, Me, Notifications).
   #say(id, text, kind = 'opened') { const h = this.social.hears || this.social.wants; if (h && !h.call(this.social, id, kind)) return; Promise.resolve().then(() => this.notify(id, text, kind)).catch(() => {}); }
   #record(follower, e) {
-    const a = this.recent.get(follower) || []; a.unshift({ at: this.now(), platform: 'ctrader', ...e }); this.recent.set(follower, a.slice(0, 20));
+    const a = this.recent.get(follower) || []; a.unshift({ at: this.now(), platform: 'ctrader', ...e }); this.recent.set(follower, trimHistory(a));
     if (e.state === 'failed') { this.errors.unshift({ at: this.now(), follower, master: e.master, symbol: e.symbol, reason: e.reason }); this.errors.length = Math.min(this.errors.length, 30); }
     if (e.state === 'skipped') this.#say(follower, `Skipped ${this.social.nameOf(e.master)}'s ${e.symbol || 'trade'}: ${e.reason}`, 'skipped');
     this.#changed();
@@ -87,6 +87,7 @@ export class CTraderCopyEngine {
       const t = this.now();
       for (const [id, o] of this.offers) if (o.expiresAt + 600_000 < t) this.offers.delete(id);
       for (const job of [() => this.#timeExits(), () => this.#priceSync(), () => this.#equityChecks()]) { try { await job(); } catch (e) { this.log.warn?.('ctrader copy: risk check failed:', e.message); } }
+      this.#goneCheck().catch((e) => this.log.warn?.('ctrader copy: closed-position check failed:', e.message));
     } finally { this.syncing = false; }
   }
   #unwatch(m) { const w = this.watchers.get(m); if (!w) return; try { w.ses && w.ses.close(); } catch { /* closed */ } this.watchers.delete(m); }
@@ -486,6 +487,36 @@ export class CTraderCopyEngine {
       this.#changed();
     } finally { copy.closing = false; f && f.ses.close(); }
   }
+  // A copy can close without the master doing anything (its own stop loss or take profit, or by hand in cTrader). Every 30 seconds, look for those and record them.
+  async #goneCheck() {
+    if (this.checkingGone || this.now() - (this.goneAt || 0) < 30_000) return;
+    this.checkingGone = true; this.goneAt = this.now();
+    try {
+      const groups = new Map();                                                  // one connection per follower and account
+      for (const c of this.copies.values()) if (c.state === 'open' || c.state === 'close_failed') { const k = `${c.follower}:${c.account}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
+      for (const list of groups.values()) {
+        let f = null;
+        try {
+          f = await this.#open(list[0].follower, list[0].account);
+          const rc = await f.ses.ask(PT.RECONCILE_REQ, { ctidTraderAccountId: f.id });
+          if (isError(rc)) continue;
+          const there = new Set((rc.payload.position || []).map((p) => p.positionId));
+          for (const c of list) {
+            if (there.has(c.followerPosition) || c.closing || this.copies.get(c.key) !== c) continue;
+            c.closing = true;
+            try {
+              const total = await this.#dealProfit(f, c);
+              c.goneTries = (c.goneTries || 0) + 1;
+              if (total === null && c.goneTries < 3) continue;                   // the deal history can be a little behind: ask again next time
+              if (total !== null) c.partialProfit = 0;                           // the history total already has the partial closes
+              this.#finish(c, total, 'it had already closed in cTrader');
+            } finally { c.closing = false; }
+          }
+        } catch (e) { this.log.warn?.('ctrader copy: closed-position check failed:', e.message); }
+        finally { f && f.ses.close(); }
+      }
+    } finally { this.checkingGone = false; }
+  }
   // The result of a position that is already gone (its stop loss or take profit hit, or it was closed by hand): every closing deal of it added up.
   // cTrader gives at most a week of deals per request, so a longer-held copy is asked for week by week. null = could not be read.
   async #dealProfit(f, copy) {
@@ -671,7 +702,7 @@ export class CTraderCopyEngine {
       offers: [...this.offers.values()].filter((o) => o.follower === follower && o.state === 'pending' && o.expiresAt > t).map((o) => ({ id: o.id, platform: 'ctrader', master: o.master, masterName: this.social.nameOf(o.master),
         symbol: o.info.symbol, type: o.info.side === 1 ? 'BUY' : 'SELL', volume: o.info.volume, secondsLeft: Math.max(0, Math.ceil((o.expiresAt - t) / 1000)) })),
       open: [...this.copies.values()].filter((c) => c.follower === follower && c.state !== 'closed').map((c) => this.#pub(c)),
-      recent: (this.recent.get(follower) || []).slice(0, 10).map((e) => ({ ...e, masterName: this.social.nameOf(e.master) })),
+      recent: (this.recent.get(follower) || []).map((e) => ({ ...e, masterName: this.social.nameOf(e.master) })),
       lostToday: l && l.day === dayOf(t) ? l.spent : 0,
       today: { net: l && l.day === dayOf(t) ? l.net || 0 : 0, placed: l && l.day === dayOf(t) ? l.placed || 0 : 0 }, cooldownUntil: ((this.streak.get(follower) || {}).until || 0) > t ? this.streak.get(follower).until : 0,
     };
@@ -680,7 +711,7 @@ export class CTraderCopyEngine {
   // ---- saving (Telegram backup)
   exportState() {
     const loss = {}; for (const [id, l] of this.loss) if (l.day === dayOf(this.now())) loss[id] = l;
-    const recent = {}; for (const [id, a] of this.recent) recent[id] = a.slice(0, 20);
+    const recent = {}; for (const [id, a] of this.recent) recent[id] = trimHistory(a);
     const streak = {}; for (const [id, st] of this.streak) if (st.losses > 0 || st.until > this.now()) streak[id] = st;
     const done = {}; for (const [id, a] of this.done) done[id] = a.slice(-200);
     return { copies: [...this.copies.values()].filter((c) => c.state === 'open' || c.state === 'close_failed').map(({ closing, busy, ...c }) => c), loss, streak, recent, done };
@@ -695,7 +726,7 @@ export class CTraderCopyEngine {
     }
     for (const [k, l] of Object.entries(s.loss || {})) if (l && l.day === dayOf(this.now()) && num(l.spent) !== null && num(l.spent) >= 0) this.loss.set(Number(k), { day: l.day, spent: num(l.spent), net: num(l.net) ?? 0, placed: Math.max(0, Math.floor(num(l.placed) || 0)) });
     for (const [k, st] of Object.entries(s.streak || {})) if (st && num(st.losses) >= 0 && num(st.until) >= 0) this.streak.set(Number(k), { losses: Math.floor(num(st.losses)), until: num(st.until) });
-    for (const [k, a] of Object.entries(s.recent || {})) if (Array.isArray(a)) this.recent.set(Number(k), a.slice(0, 20).filter((e) => e && typeof e === 'object'));
+    for (const [k, a] of Object.entries(s.recent || {})) if (Array.isArray(a)) this.recent.set(Number(k), trimHistory(a.filter((e) => e && typeof e === 'object')));
     for (const [k, a] of Object.entries(s.done || {})) if (Array.isArray(a)) this.done.set(Number(k), a.slice(-200).filter((x) => x && typeof x.pos === 'string' && Number.isInteger(x.master)).map((x) => ({ pos: x.pos, master: x.master, symbol: String(x.symbol || ''), at: num(x.at) || 0 })));
     return n;
   }

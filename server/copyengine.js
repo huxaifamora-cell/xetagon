@@ -7,7 +7,7 @@
 import { randomBytes } from 'node:crypto';
 import { WsSession } from './derivws.js';
 import { symbolAllowed } from './copysocial.js';
-import { CopyLedger } from './copyledger.js';
+import { CopyLedger, trimHistory } from './copyledger.js';
 
 const OFFER_MS = 60_000, TICK_MS = 15_000, PING_MS = 25_000, REPLAY_MS = 2500, MAX_CLOSE_TRIES = 10;
 const num = (v) => { const n = Number(v); return v !== null && v !== '' && v !== undefined && Number.isFinite(n) ? n : null; };
@@ -25,7 +25,7 @@ export class CopyEngine {
     this.copies = new Map();     // "master:contract:follower" -> copy (open and close_failed ones are saved)
     this.offers = new Map();     // offer id -> offer (in memory only: they last 60 seconds)
     this.loss = new Map();       // follower id -> { day, spent }
-    this.recent = new Map();     // follower id -> last 20 results
+    this.recent = new Map();     // follower id -> history (see trimHistory)
     this.placing = new Map();    // follower id -> promises of copies being placed right now (see #fanOut)
     this.onChange = null; this.timer = null; this.syncing = false;
   }
@@ -146,7 +146,7 @@ export class CopyEngine {
     return null;
   }
   #record(follower, e) {
-    const a = this.recent.get(follower) || []; a.unshift({ at: this.now(), ...e }); this.recent.set(follower, a.slice(0, 20));
+    const a = this.recent.get(follower) || []; a.unshift({ at: this.now(), ...e }); this.recent.set(follower, trimHistory(a));
     if (e.state === 'failed') { this.errors.unshift({ at: this.now(), follower, master: e.master, symbol: e.symbol, reason: e.reason }); this.errors.length = Math.min(this.errors.length, 30); }
     if (e.state === 'skipped') this.#say(follower, `Skipped ${this.social.nameOf(e.master)}'s ${e.symbol || 'trade'}: ${e.reason}`, 'skipped');
     this.#changed();
@@ -311,7 +311,7 @@ export class CopyEngine {
       offers: [...this.offers.values()].filter((o) => o.follower === follower && o.state === 'pending' && o.expiresAt > t).map((o) => ({ id: o.id, master: o.master, masterName: this.social.nameOf(o.master),
         symbol: o.contract.underlying_symbol, type: o.contract.contract_type, multiplier: o.contract.multiplier, secondsLeft: Math.max(0, Math.ceil((o.expiresAt - t) / 1000)) })),
       open: [...this.copies.values()].filter((c) => c.follower === follower && c.state !== 'closed').map((c) => this.#pub(c)),
-      recent: (this.recent.get(follower) || []).slice(0, 10).map((e) => ({ ...e, masterName: this.social.nameOf(e.master) })),
+      recent: (this.recent.get(follower) || []).map((e) => ({ ...e, masterName: this.social.nameOf(e.master) })),
       lostToday: l && l.day === dayOf(t) ? l.spent : 0,
     };
   }
@@ -319,7 +319,7 @@ export class CopyEngine {
   // ---- saving (Telegram backup): open copies, today's losses, recent results
   exportState() {
     const loss = {}; for (const [id, l] of this.loss) if (l.day === dayOf(this.now())) loss[id] = l;
-    const recent = {}; for (const [id, a] of this.recent) recent[id] = a.slice(0, 20);
+    const recent = {}; for (const [id, a] of this.recent) recent[id] = trimHistory(a);
     return { copies: [...this.copies.values()].filter((c) => c.state === 'open' || c.state === 'close_failed').map(({ closing, ...c }) => c), loss, recent };
   }
   importState(s) {
@@ -331,7 +331,7 @@ export class CopyEngine {
       this.copies.set(c.key, { ...c, state: 'open', failures: 0, closing: false }); n++;
     }
     for (const [k, l] of Object.entries(s.loss || {})) if (l && l.day === dayOf(this.now()) && num(l.spent) !== null && num(l.spent) >= 0) this.loss.set(Number(k), { day: l.day, spent: num(l.spent) });
-    for (const [k, a] of Object.entries(s.recent || {})) if (Array.isArray(a)) this.recent.set(Number(k), a.slice(0, 20).filter((e) => e && typeof e === 'object'));
+    for (const [k, a] of Object.entries(s.recent || {})) if (Array.isArray(a)) this.recent.set(Number(k), trimHistory(a.filter((e) => e && typeof e === 'object')));
     return n;
   }
 }
