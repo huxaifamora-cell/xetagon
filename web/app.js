@@ -553,6 +553,7 @@ function chart(cv, s, tf, name) {
   const gutter = Math.min(Math.ceil(W * .4), Math.max(listW + 24, ...lines.map(o => tw(o.label) + listW), ...boxes.map(o => tw(o.label) + 6 + listW)));
   const titleTxt = (name ? name + '  ' : '') + tf.toUpperCase();
   // the symbol / timeframe pills sit on the chart (top left, see ctlOverlay): measure them so the title tag is dropped, the trend badge goes under them and no candle starts beneath them
+  Ind.button(cv, () => { const c = cv._ctx; chart(cv, c.s, c.tf, c.name); });
   const cpEl = cv._cp && box && box.querySelector ? box.querySelector('.cpills') : null;
   let hdr = null;
   // every timeframe shows the H1 trend (internal order flow); H4 is never shown as a bias
@@ -614,7 +615,6 @@ function chart(cv, s, tf, name) {
     solid.push({ x: x - step * .3 - 1, w: step * .6 + 2, y: Y(c[2]) - 1, h: Y(c[3]) - Y(c[2]) + 2 });
   });
   Ind.draw(g, all, Math.max(0, all.length - zm.n - zm.off), cs.length, step, Y, plotW, TOP - 6, Hh - 14 - PH);
-  Ind.button(cv, () => { const c = cv._ctx; chart(cv, c.s, c.tf, c.name); });
   // swing tags: HH / LH sit above their candle, HL / LL below it
   g.font = `700 ${FS}px ${MONO}`; g.textAlign = 'center';
   // (swing labels removed from the chart on purpose: the `marks` are no longer drawn)

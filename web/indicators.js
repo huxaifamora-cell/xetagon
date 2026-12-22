@@ -161,15 +161,15 @@ const Ind = (() => {
   function button(cv, redraw) {
     const box = cv.parentElement;
     if (!box || !box.classList.contains('chartbox')) return;
+    const row = box.querySelector('.cpills');   // the top row: symbol, timeframe, then this button
     let w = box.querySelector('.indw');
     if (!w) {
-      w = document.createElement('button'); w.type = 'button'; w.className = 'indw'; w.textContent = 'Indicators';
-      w.style.cssText = 'position:absolute;left:6px;z-index:2;' + BTN;
+      w = document.createElement('button'); w.type = 'button'; w.className = row ? 'cpill indw' : 'indw'; w.textContent = '\u0192x'; w.setAttribute('aria-label', 'Indicators'); w.title = 'Indicators';
+      w.style.cssText = row ? 'flex:none' : 'position:absolute;right:48px;top:6px;z-index:2;' + BTN;
       w.onclick = () => list(w._redraw);
-      box.appendChild(w);
+      (row || box).appendChild(w);
     }
     w._redraw = redraw;
-    w.style.top = (cv.offsetTop + cv.clientHeight - 62) + 'px';
   }
   return { draw, button, height };
 })();
