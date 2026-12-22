@@ -466,12 +466,15 @@ export class CTraderCopyEngine {
           if (fill) { const c = fill.payload.deal.closePositionDetail, dg = Number(c.moneyDigits) || 2; done = { remaining: num(fill.payload.position.tradeData && fill.payload.position.tradeData.volume) || 0, profit: (Number(c.grossProfit || 0) + Number(c.swap || 0) + Number(c.commission || 0)) / 10 ** dg, closed: volume }; break; }
         }
         const rc = await f.ses.ask(PT.RECONCILE_REQ, { ctidTraderAccountId: f.id });   // maybe its own stop loss closed it, or the follower did
-        if (!isError(rc) && !((rc.payload.position || []).some((p) => p.positionId === copy.followerPosition))) { done = { remaining: 0, profit: null, closed: copy.volume }; break; }
+        if (!isError(rc) && !((rc.payload.position || []).some((p) => p.positionId === copy.followerPosition))) {
+          const total = await this.#dealProfit(f, copy);                        // the result is in the broker's deal history
+          done = { remaining: 0, profit: total, whole: total !== null, closed: copy.volume }; break;
+        }
         await this.sleep(1500);
       }
       if (!done) throw new Error('cTrader would not close it yet');
       copy.volume = done.remaining;
-      if (done.remaining <= 0) this.#finish(copy, done.profit, why);
+      if (done.remaining <= 0) { if (done.whole) copy.partialProfit = 0; this.#finish(copy, done.profit, why); }     // the history total already has the partial closes
       else {
         if (Number.isFinite(done.profit)) copy.partialProfit = r2((copy.partialProfit || 0) + done.profit);
         if (why) this.#say(copy.follower, `Closed ${Math.round((done.closed / (done.closed + done.remaining)) * 100)}% of your ${copy.symbol} copy (${why}).`, 'notes');
@@ -483,13 +486,31 @@ export class CTraderCopyEngine {
       this.#changed();
     } finally { copy.closing = false; f && f.ses.close(); }
   }
+  // The result of a position that is already gone (its stop loss or take profit hit, or it was closed by hand): every closing deal of it added up.
+  // cTrader gives at most a week of deals per request, so a longer-held copy is asked for week by week. null = could not be read.
+  async #dealProfit(f, copy) {
+    const WEEK = 7 * 86_400_000, end = this.now() + 60_000;
+    let total = 0, found = false;
+    try {
+      for (let from = copy.openedAt - 60_000; from < end; from += WEEK) {
+        const r = await f.ses.ask(PT.DEAL_LIST_REQ, { ctidTraderAccountId: f.id, fromTimestamp: from, toTimestamp: Math.min(end, from + WEEK), maxRows: 1000 }, 20000);
+        if (isError(r)) return null;
+        for (const d of (r.payload && r.payload.deal) || []) {
+          const c = d.closePositionDetail; if (!c || d.positionId !== copy.followerPosition) continue;
+          total += (Number(c.grossProfit || 0) + Number(c.swap || 0) + Number(c.commission || 0)) / 10 ** (Number(c.moneyDigits ?? d.moneyDigits) || 2);
+          found = true;
+        }
+      }
+    } catch { return null; }
+    return found ? total : null;
+  }
   #finish(copy, profit, why = '') {
     const p = Number.isFinite(profit) ? r2(profit + (copy.partialProfit || 0)) : null;      // partial closes earlier count toward the result
     copy.state = 'closed'; copy.profit = p; copy.closedAt = this.now();
     this.copies.delete(copy.key);
     { const a = this.done.get(copy.follower) || []; a.push({ pos: String(copy.followerPosition), master: copy.master, symbol: copy.symbol, at: this.now() }); this.done.set(copy.follower, a.slice(-200)); }
     if (p !== null) this.#dayResult(copy.follower, p);
-    this.#record(copy.follower, { state: 'closed', symbol: copy.symbol, type: copy.side === 1 ? 'BUY' : 'SELL', volume: copy.volume, master: copy.master, profit: p, account: copy.account, lagMs: copy.lagMs ?? null });
+    this.#record(copy.follower, { state: 'closed', symbol: copy.symbol, type: copy.side === 1 ? 'BUY' : 'SELL', lots: copy.lots || null, master: copy.master, profit: p, account: copy.account, lagMs: copy.lagMs ?? null });
     this.#say(copy.follower, `Closed your copy on ${copy.symbol}${why ? ` (${why})` : ''}: ${p === null ? 'result unknown' : (p >= 0 ? '+' : '') + p + ' USD'}.`, 'closed');
     this.ledger.copyClosed(copy.follower, copy.master, { profit: p, account: copy.account });
     this.#totalStop(copy.follower, copy.master);
@@ -642,7 +663,7 @@ export class CTraderCopyEngine {
   }
 
   // ---- what the app shows
-  #pub(c) { return { key: c.key, platform: 'ctrader', master: c.master, masterName: this.social.nameOf(c.master), symbol: c.symbol, type: c.side === 1 ? 'BUY' : 'SELL', reversed: !!c.reversed, lagMs: c.lagMs ?? null, note: (this.ledger.tradeOf(c.master, c.masterPosition) || {}).note || '', volume: c.volume, account: c.account, state: c.state, openedAt: c.openedAt, position: c.followerPosition === undefined ? null : String(c.followerPosition) }; }
+  #pub(c) { return { key: c.key, platform: 'ctrader', master: c.master, masterName: this.social.nameOf(c.master), symbol: c.symbol, type: c.side === 1 ? 'BUY' : 'SELL', reversed: !!c.reversed, lagMs: c.lagMs ?? null, note: (this.ledger.tradeOf(c.master, c.masterPosition) || {}).note || '', volume: c.volume, lots: c.lots || null, account: c.account, state: c.state, openedAt: c.openedAt, position: c.followerPosition === undefined ? null : String(c.followerPosition) }; }
   view(follower) {
     const t = this.now(), l = this.loss.get(follower);
     return {
