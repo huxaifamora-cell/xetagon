@@ -81,13 +81,14 @@ const Ind = (() => {
   const name = k => k.replace(/ \d+$/, '');
   const title = k => name(k) + (fields(k).length ? ' (' + val(k).join(', ') + ')' : '');
 
+  const BANDS = ['Bollinger Bands', 'Keltner Channels', 'Donchian Channel', 'Envelopes'];   // one colour for all their lines
   const COL = ['#FFB020', '#38BDF8', '#C084FC', '#F472B6'];
   const PANE = 72, panes = () => Object.keys(DEF).filter(k => on[k] && DEF[k][1]);
   const height = () => panes().length * PANE;
 
-  function plot(g, lines, dots, start, count, step, Y, own) {
+  function plot(g, lines, dots, start, count, step, Y, own, one) {
     lines.forEach((v, n) => {
-      g.strokeStyle = g.fillStyle = (n === 0 && own) || COL[n % 4]; g.beginPath(); let pen = false;
+      g.strokeStyle = g.fillStyle = one ? own || COL[0] : (n === 0 && own) || COL[n % 4]; g.beginPath(); let pen = false;
       for (let i = 0; i < count; i++) { const y = v[start + i]; if (y == null) continue; const x = i * step + step / 2;
         if (dots) g.fillRect(x - 1.5, Y(y) - 1.5, 3, 3); else if (pen) g.lineTo(x, Y(y)); else g.moveTo(x, Y(y)); pen = true; }
       if (!dots) g.stroke();
@@ -97,7 +98,7 @@ const Ind = (() => {
   function draw(g, all, start, count, step, Y, width, top, bottom) {
     g.save(); g.lineWidth = 1.3; g.setLineDash([]); g.textAlign = 'left'; g.font = '600 11px system-ui';
     g.save(); g.beginPath(); g.rect(0, top, width, bottom - top); g.clip();
-    for (const k in DEF) if (on[k] && !DEF[k][1]) plot(g, calc(k, all), DEF[k][2], start, count, step, Y, set[k]?.c);
+    for (const k in DEF) if (on[k] && !DEF[k][1]) plot(g, calc(k, all), DEF[k][2], start, count, step, Y, set[k]?.c, BANDS.includes(k));
     g.restore();
     panes().forEach((k, p) => {
       const y0 = bottom + p * PANE, lines = calc(k, all), seen = lines.flatMap(v => v.slice(start, start + count)).filter(x => x != null);
