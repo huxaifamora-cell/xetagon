@@ -326,7 +326,7 @@ const CopyTab = (() => {
       } };
   } };
   const sizeSum = (f) => { const r = f.risk || {}, n = Object.keys(r.fixedLots || {}).length;
-    const base = r.riskPct > 0 ? `Risk ${r.riskPct}% per trade` : n ? `Fixed lot, ${n} symbol${n === 1 ? '' : 's'}` : f.sizing === 'multiple' ? `Master size x ${f.scale}` : `Match my balance${f.scale !== 1 ? ' x ' + f.scale : ''}`;
+    const base = r.riskPct > 0 ? `Risk ${r.riskPct}% per trade` : n ? `Fixed lot, ${n} symbol${n === 1 ? '' : 's'}` : f.sizing === 'multiple' ? (f.scale === 1 ? 'Same lot as master' : `Master size x ${f.scale}`) : `Match my balance${f.scale !== 1 ? ' x ' + f.scale : ''}`;
     return base + (r.maxLot ? `, max ${r.maxLot} lot` : ''); };
   const exitSum = (f) => { const r = f.risk || {}, a = []; if (r.ownSl && r.ownSl.mode !== 'off') a.push('own stop'); if (r.trailPips) a.push(`trail ${r.trailPips}p`); if (r.beAt) a.push(`break-even +${r.beAt}p`); if (r.partialPips) a.push(`partial ${r.partialPct}%`); if (r.closeAfterHours) a.push(`${r.closeAfterHours}h limit`); return a.join(', ') || 'Nothing switched on'; };
   const guardSum = (g) => { const a = []; if (g.equityStopPct) a.push(`equity stop ${g.equityStopPct}%`); if (g.maxSlipPips) a.push(`slip ${g.maxSlipPips}p`); if (g.minMarginLevel) a.push(`margin ${g.minMarginLevel}%`); if (g.dailyLoss) a.push(`daily loss ${g.dailyLoss}`); if ((g.sessions || []).length) a.push('sessions'); return a.join(', ') || 'Nothing switched on'; };

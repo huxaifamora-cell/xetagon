@@ -29,6 +29,12 @@ const skipErr = (m) => Object.assign(new Error(m), { skip: true });   // a rule 
 const quoteOf = (events, id) => { let bid = 0, ask = 0; for (const e of events) if (e.payloadType === PT.SPOT_EVENT && Number(e.payload.symbolId) === id) { if (e.payload.bid > 0) bid = e.payload.bid / 1e5; if (e.payload.ask > 0) ask = e.payload.ask / 1e5; } return bid > 0 && ask > 0 ? { bid, ask } : null; };
 export const COPY_LABEL = 'bjeff-copy';   // every order this engine places carries it, and cTrader echoes it back in the position's tradeData: that is how a copy is told apart from the person's own trade
 
+// Proportional sizing: two near-equal balances must give the master's own lot. Without this, 9,990 against 10,000 turns 1.00 lot into 0.999,
+// which the round-down to the symbol's step then makes 0.99. So a size within 1% of the next step takes that step. Never lifts a size that is below the smallest one.
+const nearStep = (v, sym) => {
+  const step = Number(sym.stepVolume) || 1, min = Number(sym.minVolume) || step, up = Math.ceil(v / step - 1e-9) * step;
+  return v >= min && up - v <= v * 0.01 ? up : v;
+};
 export class CTraderCopyEngine {
   constructor({ social, ctrader, mode = 'off', notify = async () => {}, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console, settleMs = 6000, ledger = null, slGraceMs = 3000, equityEveryMs = 30_000, originWaitMs = 3000 } = {}) {
     Object.assign(this, { social, ctrader, mode: ['demo', 'live'].includes(mode) ? mode : 'off', notify, now, sleep, log, settleMs, slGraceMs, equityEveryMs, originWaitMs });
@@ -323,7 +329,7 @@ export class CTraderCopyEngine {
     if (fixed) { if (!(lot > 0)) return { reason: `The lot size of ${info.symbol} is not known, so your fixed lot could not be used.` }; v = fixed * lot; }
     else if (risk.riskPct > 0) { const r = riskVolume({ riskPct: risk.riskPct, balance: fBal, entry: ctx.entry, stopLoss: ctx.stopLoss, baseAssetId: ctx.light && ctx.light.baseAssetId, quoteAssetId: ctx.light && ctx.light.quoteAssetId, depositAssetId: ctx.deposit }); if (r.reason) return r; v = r.volume; }
     else if (t.sizing === 'multiple') v = info.volume * t.scale;
-    else { if (!(mBal > 0) || !(fBal > 0)) return { reason: 'Could not work out the account sizes for proportional copying.' }; v = info.volume * (fBal / mBal) * t.scale; }
+    else { if (!(mBal > 0) || !(fBal > 0)) return { reason: 'Could not work out the account sizes for proportional copying.' }; v = nearStep(info.volume * (fBal / mBal) * t.scale, sym); }
     return capVolume(v, { risk, guard: t.guard, sym, symbol: info.symbol, open: ctx.open || {} });
   }
   #openLots(f, symbol) { let symbolLots = 0, totalLots = 0; for (const c of this.copies.values()) if (c.follower === f && OPENISH.includes(c.state)) { const l = Number(c.lots) || 0; totalLots += l; if (c.symbol === symbol) symbolLots += l; } return { symbolLots, totalLots }; }
