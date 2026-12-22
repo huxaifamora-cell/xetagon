@@ -91,7 +91,7 @@ const CopyTab = (() => {
 
   // Primary nav = the bottom bar, the same PageNav Xtrader uses: Discover, Portfolio, Profile, Settings. Each section's own page is its submenu (cards for its pages).
   const NAV = [['discover', 'scope', 'Discover'], ['portfolio', 'pulse', 'My copies'], ['me', 'id', 'Master'], ['settings', 'bolt', 'Settings']];
-  const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm', 'p-symbols'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub', 'slots', 'agents', 'a-apply', 'a-desk', 'buy', 'pay', 'orders', 'payouts'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols', 'admin', 'admin-slots', 'admin-settings'] };
+  const SEC_OF = { discover: ['discover', 'filter', 'profile', 'terms', 'promised', 'results', 'recent', 'reviews', 'facct', 'fconfirm', 'p-symbols'], portfolio: ['portfolio', 'ops', 'ops-recent', 'follows', 'hub', 'mode'], me: ['me', 'm-hub', 'f-hub', 'slots', 'agents', 'a-apply', 'a-desk', 'buy', 'pay', 'orders', 'payouts'], settings: ['settings', 'accounts', 'roles', 'alerts', 'symbols', 'admin', 'admin-slots', 'admin-settings', 'admins', 'admin-edit'] };
   const SEC_PRE = { portfolio: ['e-', 's-', 'x-'], me: ['m-'], settings: ['set-', 'help-', 'alert-', 'sym-', 'p-'] };
   const hit = (n, list) => list.some((x) => (x.endsWith('-') ? n.startsWith(x) : n === x));
   const secOf = (n) => { const k = Object.keys(SEC_OF); return k.find((x) => SEC_OF[x].includes(n)) || k.find((x) => hit(n, SEC_PRE[x] || [])) || 'discover'; };
@@ -780,7 +780,11 @@ const CopyTab = (() => {
           + row('Alerts', 'Telegram messages', '', { go: 'alerts', chev: true }))
         + lab('Help')
         + card(row('Help and support', 'How it works, glossary, report a problem', '', { go: 'set-help', chev: true }) + row('Community', 'Telegram and social links', '', { go: 'community', chev: true }))
-        + (me.admin ? lab('Admin') + card(row('Copy engine', 'Status', '', { go: 'admin', chev: true }) + row('Agents and slots', 'Approve agents, add slots', '', { go: 'admin-slots', chev: true }) + row('Owner settings', 'Switches, payouts, slots, links', '', { go: 'admin-settings', chev: true })) : ''),
+        + (me.admin ? lab('Admin') + card(
+          (canDo('engine') ? row('Copy engine', 'Status', '', { go: 'admin', chev: true }) : '')
+          + (SLOT_ADMIN.some(canDo) ? row('Agents and slots', 'Agents, slots, prices and payments', '', { go: 'admin-slots', chev: true }) : '')
+          + (canDo('settings') ? row('Owner settings', 'Switches, payouts, slots, links', '', { go: 'admin-settings', chev: true }) : '')
+          + (me.owner ? row('Admins', 'Add admins and choose what each can do', '', { go: 'admins', chev: true }) : '')) : ''),
       wire(root) {
         const on = (k, fn) => { const el = root.querySelector(`[data-f="${k}"]`); if (el) el.addEventListener('click', fn); };
         on('hb', () => { ls.set('bj_stn_hidebal', balHidden() ? '0' : '1'); render(); });
@@ -1273,6 +1277,40 @@ const CopyTab = (() => {
       foot: btn('Refresh', { id: 'admr', cls: 'ghost' }), wire(root) { root.querySelector('#admr').onclick = () => render(); } };
   } };
 
+  // ---------------------------------------------------------------- Admins (owner only)
+  const privLabel = (x, k) => (x.privileges.find((pv) => pv.key === k) || { label: k }).label;
+  S.admins = { load: () => api('/api/admins').catch(() => null), draw(p, x) {
+    if (!x) return { sect: 'COPY TRADING · ADMIN', title: 'Admins', body: '<p class="cs-empty">Only the owner can see this.</p>' };
+    const list = x.admins.map((a) => `<div class="cs-r cs-go" data-go="admin-edit" data-p="${P({ id: a.id })}"><span class="cs-tx"><b>${esc(a.name || 'Admin')}</b><span>id ${a.id} &middot; ${a.perms.map((k) => esc(privLabel(x, k))).join(', ')}</span></span></div>`).join('');
+    const kind = { add: 'added', change: 'changed', remove: 'removed' };
+    const hist = x.history.map((h) => `<div class="cs-r"><span class="cs-tx"><b>${esc(h.byName || 'Owner')} ${kind[h.kind] || h.kind} ${esc(h.name || 'someone')}</b><span>${h.kind === 'remove' ? 'All privileges taken away' : h.perms.map((k) => esc(privLabel(x, k))).join(', ')} &middot; ${when(h.at)}</span></span></div>`).join('');
+    return { sect: 'COPY TRADING · ADMIN', title: 'Admins', sub: 'Admins can do only what you switch on for them. Only you can add or remove admins.',
+      body: (list ? acard(list) : '<p class="cs-empty">No admins yet. Tap Add an admin to give someone part of your work.</p>')
+        + (hist ? lab('Recent changes') + acard(hist) : ''),
+      foot: btn(`${ico('check')}Add an admin`, { id: 'adnew' }), wire(root) { root.querySelector('#adnew').onclick = () => go('admin-edit', {}); } };
+  } };
+  S['admin-edit'] = { load: () => api('/api/admins').catch(() => null), draw(p, x) {
+    if (!x) return { sect: 'COPY TRADING · ADMIN', title: 'Admin', body: '<p class="cs-empty">Only the owner can see this.</p>' };
+    const cur = p.id ? x.admins.find((a) => a.id === p.id) : null, has = new Set(cur ? cur.perms : []);
+    return { sect: 'COPY TRADING · ADMIN', title: cur ? esc(cur.name || 'Admin') : 'Add an admin', sub: cur ? `Telegram id ${cur.id}` : 'Choose who they are and what they can do.',
+      body: (cur ? '' : lab('Their Telegram id') + '<input class="cs-in" id="adid" type="number" inputmode="numeric" placeholder="Telegram id" aria-label="Their Telegram id"><p class="cs-hint">Ask them to open the app and tap Show my Telegram id, then send it to you.</p>')
+        + lab('What they can do') + acard(x.privileges.map((pv) => row(esc(pv.label) + (pv.sensitive ? ' (careful)' : ''), esc(pv.hint), sw(pv.key, has.has(pv.key)))).join(''))
+        + '<p class="cs-hint">What they do is recorded with their name. Only you can add or remove admins.</p>',
+      foot: btn(`${ico('check')}${cur ? 'Save' : 'Add admin'}`, { id: 'adsave' }) + (cur ? lnk('Remove this admin', 'adrm') : ''),
+      wire(root) {
+        root.querySelector('#adsave').onclick = () => {
+          const id = cur ? cur.id : Number((root.querySelector('#adid') || {}).value);
+          if (!Number.isInteger(id) || id <= 0) return flash('Enter their Telegram id first.');
+          const v = collect(root), perms = x.privileges.filter((pv) => v[pv.key]).map((pv) => pv.key);
+          if (!perms.length) return flash('Switch on at least one thing they can do.');
+          const risky = x.privileges.filter((pv) => pv.sensitive && perms.includes(pv.key) && !has.has(pv.key));
+          const send = async (confirm) => { if (await call('/api/admins', { id, perms, confirm })) { msg = cur ? 'Saved.' : 'Admin added. They get a message in Telegram.'; back(); } };
+          if (risky.length) ask(`This lets them: ${risky.map((pv) => pv.label.toLowerCase()).join(', ')}. That involves money or settings. Switch it on?`, () => send(true)); else send(false);
+        };
+        if (cur) root.querySelector('#adrm').onclick = () => ask('Remove this admin? They lose every privilege at once.', async () => { if (await call('/api/admins/remove', { id: cur.id })) { msg = 'Admin removed.'; back(); } });
+      } };
+  } };
+
   // ---------------------------------------------------------------- slots and Authorized Agents (server/slots.js)
   // Platform > Authorized Agent > Master > Follower. A slot is a number in a ledger: the agent moves slots to a master, the master uses one to activate a follower.
   // The platform never handles the money between them; it only keeps the ledger.
@@ -1298,6 +1336,8 @@ const CopyTab = (() => {
     const fallback = () => { const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* blocked */ } t.remove(); flash(ok ? done : text); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => flash(done), fallback); else fallback();
   };
+  const canDo = (k) => !!(me && Array.isArray(me.perms) && me.perms.includes(k));     // what the owner switched on for this person (the owner has everything)
+  const SLOT_ADMIN = ['agents', 'gift', 'credit', 'prices', 'payments', 'payouts'];
   const supportGo = () => {
     const u = sl().support;
     if (!u) return flash('The support contact is not set up yet. Ask in the community group.');
@@ -1329,7 +1369,7 @@ const CopyTab = (() => {
         + idBlock('Support or an agent may ask for your Telegram id.') + tagsOf((tile) => tile('agents', {}, 'users', 'Authorized Agents', 'Buy slots from an official agent') + (ag ? tile('a-desk', {}, 'bolt', 'Agent desk', `${ag.balance} to sell`) : tile('a-apply', {}, 'id', 'Become an agent', 'Contact support'))
           + (payOn() ? tile('orders', {}, 'bell', 'My payments', 'Open and past payments') : '')
           + (payOn() && (ag || me.master) ? tile('payouts', {}, 'bolt', 'My earnings', 'Paid to you in TON, by itself') : '')
-          + (x.admin ? tile('admin-slots', {}, 'shield', 'Agents & slots', 'Owner only') : '')) };
+          + (x.admin && SLOT_ADMIN.some((k) => (x.perms || []).includes(k)) ? tile('admin-slots', {}, 'shield', 'Agents & slots', 'Admin only') : '')) };
   } };
   const agentBtns = (a) => {
     const b = (payOn() && me.master && a.id !== me.id ? `<button class="cs-btn" data-buy="${a.id}" data-name="${esc(a.name)}">Buy slots</button>` : '') + (a.username ? `<button class="cs-btn ghost" data-dm="${esc(a.username)}">Message</button>` : '');
@@ -1557,43 +1597,45 @@ const CopyTab = (() => {
     if (!a) return { sect: 'COPY TRADING · ADMIN', title: 'Agents and slots', body: '<p class="cs-empty">Not available.</p>' };
     const masters = (a.masters || []).map((x) => `<div class="cs-r cs-go" data-mid="${x.id}"><span class="cs-tx"><b>${esc(x.name || 'Master')}</b><span>id ${x.id} · ${cnt(x.balance)} left · ${x.active} active follower${x.active === 1 ? '' : 's'}</span></span></div>`).join('');
     const agents = a.agents.map((x) => `<div class="cs-r cs-go" data-aid="${x.id}"><span class="cs-tx"><b>${esc(x.name || 'Agent')}${x.username ? ' @' + esc(x.username) : ''}${x.active ? '' : ' (removed)'}</b><span>id ${x.id} · ${x.balance} left · added ${x.bought} (${x.packs} pack${x.packs === 1 ? '' : 's'}) · sold ${x.sold}</span></span></div>`).join('');
+    const P2 = (k) => (a.perms || []).includes(k), needId = P2('agents') || P2('gift') || P2('credit');
     return { sect: 'COPY TRADING · ADMIN', title: 'Agents and slots', sub: a.enforced ? 'Slots are on: followers need a master to activate them.' : 'Slots are switched off (SLOTS_ENFORCED=0).',
       body: stats([[cnt(a.inAgents), 'Slots with agents'], [cnt(a.inMasters), 'Slots with masters'], [cnt(a.used), 'Slots used so far'], [cnt(a.activeAccess), 'Followers with access']])
-        + (a.payments ? lab('Payments (Telegram Stars)') + stats([[stars(a.payments.totalStars), 'Stars collected'], [cnt(a.payments.pending + a.payments.expired), 'Waiting'], [cnt(a.payments.paid), 'Paid'], [cnt(a.payments.refunded), 'Refunded']])
+        + (a.payments && P2('payments') ? lab('Payments (Telegram Stars)') + stats([[stars(a.payments.totalStars), 'Stars collected'], [cnt(a.payments.pending + a.payments.expired), 'Waiting'], [cnt(a.payments.paid), 'Paid'], [cnt(a.payments.refunded), 'Refunded']])
             + (a.payments.sellerStars.length ? lab('Collected for agents and masters') + acard(a.payments.sellerStars.map((x) => row(esc(x.name), `${stars(x.stars)} · ${x.orders} order${x.orders === 1 ? '' : 's'}`)).join('')) + '<p class="cs-hint">Telegram Stars are received by the bot, which cannot pay them out. This list only shows what was collected for each person.</p>' : '')
             + (a.payments.attention.length ? lab('Being refunded automatically') + acard(a.payments.attention.map((o) => `<div class="cs-r"><span class="cs-tx"><b>${esc(o.buyerName)} to ${esc(o.sellerName)}, ${stars(o.stars)}</b><span>${esc(o.note)} The refund is tried again by itself${o.retries ? ' (' + o.retries + ' so far)' : ''}.</span></span></div>`).join('')) : '') : '')
-        + lab('Agents') + '<p class="cs-hint">Tap an agent to fill the id below.</p>' + (agents ? acard(agents) : '<p class="cs-hint">No agents yet.</p>')
-        + lab('Agent') + `<input class="cs-in" id="aid" type="number" inputmode="numeric" placeholder="Agent Telegram id" value="${esc(lastAid)}">`
-        + '<div class="cs-two"><button class="cs-btn" id="aok">Approve agent</button><button class="cs-btn ghost" id="arm">Remove agent</button></div>'
-        + lab('Gift slots to an agent') + '<p class="cs-hint">Give the agent above slots for free. It works while payments are on and shows as a gift in the history, not as a sale.</p>' + `<div class="cs-add"><input class="cs-in" id="gslots" type="number" inputmode="numeric" min="1" step="1" placeholder="Number of slots" aria-label="Number of slots to gift"><button type="button" class="cs-btn sm" id="ggift">Gift slots</button></div>` + lab('Gift slots to a master') + '<p class="cs-hint">Give a master slots for free, the same way. Tap a master to fill the id.</p>' + (masters ? acard(masters) : '<p class="cs-hint">No masters yet.</p>') + `<div class="cs-add"><input class="cs-in" id="gmid" type="number" inputmode="numeric" placeholder="Master Telegram id" aria-label="Master Telegram id"></div><div class="cs-add"><input class="cs-in" id="gmslots" type="number" inputmode="numeric" min="1" step="1" placeholder="Number of slots" aria-label="Number of slots to gift to the master"><button type="button" class="cs-btn sm" id="gmgift">Gift slots</button></div>` + pricesAdmin(a)
+        + (needId ? (lab('Agents') + '<p class="cs-hint">Tap an agent to fill the id below.</p>' + (agents ? acard(agents) : '<p class="cs-hint">No agents yet.</p>')
+        + lab('Agent') + `<input class="cs-in" id="aid" type="number" inputmode="numeric" placeholder="Agent Telegram id" value="${esc(lastAid)}">`) : '')
+        + (P2('agents') ? '<div class="cs-two"><button class="cs-btn" id="aok">Approve agent</button><button class="cs-btn ghost" id="arm">Remove agent</button></div>' : '')
+        + (P2('gift') ? (lab('Gift slots to an agent') + '<p class="cs-hint">Give the agent above slots for free. It works while payments are on and shows as a gift in the history, not as a sale.</p>' + `<div class="cs-add"><input class="cs-in" id="gslots" type="number" inputmode="numeric" min="1" step="1" placeholder="Number of slots" aria-label="Number of slots to gift"><button type="button" class="cs-btn sm" id="ggift">Gift slots</button></div>` + lab('Gift slots to a master') + '<p class="cs-hint">Give a master slots for free, the same way. Tap a master to fill the id.</p>' + (masters ? acard(masters) : '<p class="cs-hint">No masters yet.</p>') + `<div class="cs-add"><input class="cs-in" id="gmid" type="number" inputmode="numeric" placeholder="Master Telegram id" aria-label="Master Telegram id"></div><div class="cs-add"><input class="cs-in" id="gmslots" type="number" inputmode="numeric" min="1" step="1" placeholder="Number of slots" aria-label="Number of slots to gift to the master"><button type="button" class="cs-btn sm" id="gmgift">Gift slots</button></div>`) : '') + (P2('prices') ? pricesAdmin(a) : '')
         + platformAdmin(a)
         + payoutAdmin(a.payouts)
-        + (a.payments && a.payments.enabled ? '<p class="cs-hint">Slots are added automatically when an agent pays for a pack (2,000 slots or more at a time). Nothing is added or corrected by hand.</p>'
+        + (!P2('credit') ? '' : a.payments && a.payments.enabled ? '<p class="cs-hint">Slots are added automatically when an agent pays for a pack (2,000 slots or more at a time). Nothing is added or corrected by hand.</p>'
           : lab('Add slots after a pack payment') + `<div class="cs-add"><input class="cs-in" id="apacks" type="number" inputmode="numeric" min="1" step="1" value="1"><button class="cs-btn sm" id="apack">Add packs</button></div><p class="cs-hint">1 pack = ${stars(a.packStars || 50000)} = ${cnt(a.packSlots || 2000)} slots.</p>`
             + '<div class="cs-add"><input class="cs-in" id="aslots" type="number" inputmode="numeric" min="1" step="1" placeholder="Exact slots"><button class="cs-btn ghost sm" id="aexact">Add slots</button></div>'
             + '<div class="cs-add"><input class="cs-in" id="adelta" type="number" inputmode="numeric" step="1" placeholder="Correction, e.g. -50"><button class="cs-btn ghost sm" id="afix">Correct</button></div>')
         + lab('Recent') + (a.recent.length ? acard(a.recent.map((e) => evRow(e, 0)).join('')) : '<p class="cs-hint">Nothing yet.</p>'),
       wire(root) {
-        const aid = () => Number(root.querySelector('#aid').value), val = (i) => Number(root.querySelector('#' + i).value);
+        const $ = (sel) => root.querySelector(sel) || { set onclick(f) {}, get value() { return ''; }, set value(v) {} };   // a button the person has no privilege for is simply not there
+        const aid = () => Number($('#aid').value), val = (i) => Number($('#' + i).value);
         const go2 = async (path, body, done) => { if (!Number.isInteger(aid()) || aid() <= 0) return flash('Enter the agent Telegram id first.'); lastAid = String(aid()); if (await call(path, { agent: aid(), ...body })) { msg = done; await refresh(); } };
-        root.querySelectorAll('[data-aid]').forEach((r) => r.onclick = () => { root.querySelector('#aid').value = r.dataset.aid; });
-        root.querySelector('#aok').onclick = () => go2('/api/slots/admin/agent', { active: true }, 'Agent approved.');
-        root.querySelector('#arm').onclick = () => ask('Remove this agent? Their slots stay, but they cannot sell.', () => go2('/api/slots/admin/agent', { active: false }, 'Agent removed.'));
-        root.querySelectorAll('[data-mid]').forEach((r) => r.onclick = () => { root.querySelector('#gmid').value = r.dataset.mid; });
-        root.querySelector('#ggift').onclick = () => { const n = val('gslots'); if (!(n >= 1)) return flash('Enter the number of slots to gift.'); ask(`Gift ${cnt(n)} slot${n === 1 ? '' : 's'} to this agent for free?`, () => go2('/api/slots/admin/gift', { slots: n }, 'Slots gifted.')); };
-        root.querySelector('#gmgift').onclick = () => {
-          const m = Number(root.querySelector('#gmid').value), n = val('gmslots');
+        root.querySelectorAll('[data-aid]').forEach((r) => r.onclick = () => { $('#aid').value = r.dataset.aid; });
+        $('#aok').onclick = () => go2('/api/slots/admin/agent', { active: true }, 'Agent approved.');
+        $('#arm').onclick = () => ask('Remove this agent? Their slots stay, but they cannot sell.', () => go2('/api/slots/admin/agent', { active: false }, 'Agent removed.'));
+        root.querySelectorAll('[data-mid]').forEach((r) => r.onclick = () => { $('#gmid').value = r.dataset.mid; });
+        $('#ggift').onclick = () => { const n = val('gslots'); if (!(n >= 1)) return flash('Enter the number of slots to gift.'); ask(`Gift ${cnt(n)} slot${n === 1 ? '' : 's'} to this agent for free?`, () => go2('/api/slots/admin/gift', { slots: n }, 'Slots gifted.')); };
+        $('#gmgift').onclick = () => {
+          const m = Number($('#gmid').value), n = val('gmslots');
           if (!Number.isInteger(m) || m <= 0) return flash('Enter the master Telegram id first.');
           if (!(n >= 1)) return flash('Enter the number of slots to gift.');
           ask(`Gift ${cnt(n)} slot${n === 1 ? '' : 's'} to this master for free?`, async () => { if (await call('/api/slots/admin/gift-master', { master: m, slots: n })) { msg = 'Slots gifted to the master.'; await refresh(); } });
         };
-        root.querySelector('#psave').onclick = async () => {
-          const v = (id) => Number(root.querySelector('#' + id).value);
+        $('#psave').onclick = async () => {
+          const v = (id) => Number($('#' + id).value);
           if (await call('/api/slots/admin/prices', { packStars: v('ppack'), masterStars: v('pmaster'), followerStars: v('pfollow') })) { msg = 'Prices saved. New orders use them now.'; await refresh(); }
         };
-        if (root.querySelector('#apack')) root.querySelector('#apack').onclick = () => { const n = val('apacks'); if (!(n >= 1)) return flash('Enter the number of packs.'); ask(`Add ${n} pack${n === 1 ? '' : 's'} (${cnt(n * (a.packSlots || 2000))} slots) to this agent?`, () => go2('/api/slots/admin/pack', { packs: n }, 'Slots added.')); };
-        if (root.querySelector('#aexact')) root.querySelector('#aexact').onclick = () => { const n = val('aslots'); if (!(n >= 1)) return flash('Enter the number of slots.'); ask(`Add ${n} slots to this agent?`, () => go2('/api/slots/admin/pack', { slots: n }, 'Slots added.')); };
-        if (root.querySelector('#afix')) root.querySelector('#afix').onclick = () => { const n = val('adelta'); if (!n) return flash('Enter a number other than 0.'); ask(`Change this agent's balance by ${n}?`, () => go2('/api/slots/admin/adjust', { delta: n }, 'Balance corrected.')); };
+        if ($('#apack')) $('#apack').onclick = () => { const n = val('apacks'); if (!(n >= 1)) return flash('Enter the number of packs.'); ask(`Add ${n} pack${n === 1 ? '' : 's'} (${cnt(n * (a.packSlots || 2000))} slots) to this agent?`, () => go2('/api/slots/admin/pack', { packs: n }, 'Slots added.')); };
+        if ($('#aexact')) $('#aexact').onclick = () => { const n = val('aslots'); if (!(n >= 1)) return flash('Enter the number of slots.'); ask(`Add ${n} slots to this agent?`, () => go2('/api/slots/admin/pack', { slots: n }, 'Slots added.')); };
+        if ($('#afix')) $('#afix').onclick = () => { const n = val('adelta'); if (!n) return flash('Enter a number other than 0.'); ask(`Change this agent's balance by ${n}?`, () => go2('/api/slots/admin/adjust', { delta: n }, 'Balance corrected.')); };
       } };
   } };
 
