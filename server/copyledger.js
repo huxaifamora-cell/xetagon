@@ -13,7 +13,7 @@ const key = (f, m) => `${f}>${m}`;
 // A follower's history, newest first. Closed copies and skipped or failed ones are counted apart, so many skips never push results off the list.
 export function trimHistory(list) {
   let closed = 0, other = 0;
-  return list.filter((e) => (e.state === 'closed' ? ++closed <= 50 : ++other <= 20));
+  return list.filter((e) => (e.state === 'closed' ? ++closed <= 50 : ++other <= 100));
 }
 
 export class CopyLedger {
