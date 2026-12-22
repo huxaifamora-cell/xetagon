@@ -740,17 +740,70 @@ const CopyTab = (() => {
         tick(); stopPoll(); pollT = setInterval(tick, 5000);
       } };
   } };
-  // Copy history: every closed copy is a gauge with its needle locked on the result (red half = loss, green half = profit); skipped and failed copies stay as short lines.
-  S['ops-recent'] = { load: () => api('/api/copy/activity'), draw(p, a) {
-    const rec = a ? a.recent : [], done = rec.filter((r) => r.state === 'closed'), other = rec.filter((r) => r.state !== 'closed'), mx = Math.max(1, ...done.map((r) => Math.abs(Number(r.profit) || 0)));
-    const card = (r) => { const g = { symbol: r.symbol, pnl: r.profit === null || r.profit === undefined ? 0 : Number(r.profit) };
-      return `<div class="st-gc ${sideCls(r.type)}" data-kind="his">${hBar(g, mx)}<b>${esc(r.symbol)}</b><em class="st-bot st-copy">Copy</em><small>${esc([r.type, lotTxt(r.lots) || (r.stake ? `stake ${r.stake}` : '')].filter(Boolean).join(' '))}</small>
-        <span class="st-pl ${pc(r.profit)}">${r.profit === null || r.profit === undefined ? 'P/L not available' : mny(r.profit)}</span>${fromTag(r.masterName)}<small>${esc(r.account)} account${lagTxt(r.lagMs)}</small></div>`; };
-    const total = done.some((r) => r.profit !== null && r.profit !== undefined) ? done.reduce((t, r) => t + (Number(r.profit) || 0), 0) : null;
-    return { sect: 'COPY TRADING · LIVE', title: 'Copy history', sub: 'Copied, skipped or failed.',
-      body: (done.length ? `<div class="st-sec"><b>CLOSED COPIES <span>${done.length}</span></b>${total === null ? '' : `<em class="${pc(total)}">${mny(total)}</em>`}</div><p class="small st-key">needle on the right = profit &middot; on the left = loss</p><div class="st-gg one">${done.map(card).join('')}</div>` : '')
-        + (other.length ? `<div class="st-sec"><b>SKIPPED OR FAILED <span>${other.length}</span></b></div>` + other.map((r) => row(`${r.state === 'failed' ? 'Could not copy' : 'Skipped'} ${esc(r.masterName)} ${esc(r.symbol || '')}`, esc(r.reason || ''))).join('') : '')
-        + (rec.length ? '' : '<p class="cs-empty">No results yet.</p>') };
+  // Copy history, with the same periods as Xtrader's history (7 days, 30 days, all, custom). Closed copies are read from the person's cTrader accounts (demo and live),
+  // so they go back as far as cTrader does. Every closed copy is a gauge with its needle locked on the result (red half = loss, green half = profit).
+  // Skipped and failed copies never reached cTrader: they come from the app's own log and stay as short lines.
+  const HR = { k: '7', a: '', b: '' };      // the chosen period, kept while the app is open
+  let histRun = 0;                          // a newer read makes an older one stop
+  S['ops-recent'] = { draw() {
+    return { sect: 'COPY TRADING · LIVE', title: 'Copy history', sub: 'Copied, skipped or failed.', body: '<div id="histbody"></div>',
+      wire(root) {
+        const body = root.querySelector('#histbody'), day = 86400000;
+        let trades = [], other = [], loading = false, fails = [], pick = '';      // pick: what is wrong with the custom dates
+        const range = () => (HR.k === 'c' ? { from: new Date(HR.a + 'T00:00:00').getTime(), to: new Date(HR.b + 'T23:59:59.999').getTime() } : { from: HR.k === 'all' ? 0 : Date.now() - Number(HR.k) * day, to: Date.now() });
+        const card = (t, mx) => `<div class="st-gc ${sideCls(t.side)}" data-kind="his">${hBar({ pnl: t.pnl }, mx)}<b>${esc(t.symbol)}</b><em class="st-bot st-copy">Copy</em><small>${esc([t.side, lotTxt(t.lots)].filter(Boolean).join(' '))}</small>
+          <span class="st-pl ${pc(t.pnl)}">${mny(t.pnl)}</span>${fromTag(t.master)}<small>${t.account} account &middot; ${esc(new Date(t.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}</small></div>`;
+        const paint = () => {
+          if (!body.isConnected) return;
+          const chip = (k, t) => `<button type="button" class="btn sm${HR.k === k ? '' : ' ghost'}" data-hr="${k}" aria-pressed="${HR.k === k}">${t}</button>`;
+          const picker = `<div class="row" style="flex-wrap:wrap;gap:6px">${chip('7', '7 days')}${chip('30', '30 days')}${chip('all', 'All')}${chip('c', 'Custom')}</div>`
+            + (HR.k === 'c' ? `<div class="row" style="flex-wrap:wrap;gap:6px"><label class="st-f"><span>From</span><input type="date" id="hrA" value="${esc(HR.a)}"></label><label class="st-f"><span>To</span><input type="date" id="hrB" value="${esc(HR.b)}"></label><button type="button" class="btn sm" id="hrGo">Show</button></div>` : '');
+          const waiting = HR.k === 'c' && !(HR.a && HR.b && HR.a <= HR.b);
+          let list = '';
+          if (waiting) list = `<p class="${pick ? 'down' : 'cs-hint'}">${pick || 'Choose both dates, then tap Show.'}</p>`;
+          else {
+            const { from, to } = range(), done = [...trades].sort((a, b) => b.time - a.time), skips = other.filter((r) => r.at >= from && r.at <= to);
+            const mx = Math.max(1, ...done.map((t) => Math.abs(Number(t.pnl) || 0))), total = done.reduce((s, t) => s + (Number(t.pnl) || 0), 0);
+            list = (loading ? '<p class="mut">Loading trades...</p>' : '')
+              + fails.map((f) => `<p class="down">${esc(f)}</p>`).join('') + (fails.length ? '<p class="cs-hint">Tap the period to try again.</p>' : '')
+              + (me.ctLinked ? '' : '<p class="cs-hint">Link your cTrader account to see your closed copies.</p>')
+              + (done.length ? `<div class="st-sec"><b>CLOSED COPIES <span>${done.length}</span></b><em class="${pc(total)}">${mny(total)}</em></div><p class="small st-key">needle on the right = profit &middot; on the left = loss</p><div class="st-gg one">${done.map((t) => card(t, mx)).join('')}</div>` : '')
+              + (skips.length ? `<div class="st-sec"><b>SKIPPED OR FAILED <span>${skips.length}</span></b></div>` + skips.map((r) => row(`${r.state === 'failed' ? 'Could not copy' : 'Skipped'} ${esc(r.masterName)} ${esc(r.symbol || '')}`, `${esc(r.reason || '')} &middot; ${esc(new Date(r.at).toLocaleDateString([], { dateStyle: 'medium' }))}`)).join('') : '')
+              + (loading || fails.length || done.length || skips.length ? '' : '<p class="cs-empty">No copy history in this period.</p>');
+          }
+          body.innerHTML = picker + list;
+          body.querySelectorAll('[data-hr]').forEach((b) => b.onclick = () => { HR.k = b.dataset.hr; pick = ''; load(); });
+          const a = body.querySelector('#hrA'), b = body.querySelector('#hrB'), show = body.querySelector('#hrGo');
+          if (show) { a.onchange = () => { HR.a = a.value; }; b.onchange = () => { HR.b = b.value; };
+            show.onclick = () => { HR.a = a.value; HR.b = b.value; pick = !HR.a || !HR.b ? 'Choose both dates.' : HR.a > HR.b ? 'The From date is after the To date.' : ''; load(); }; }
+        };
+        // cTrader is read a piece at a time, drawn as it arrives: demo first, then live.
+        const load = async () => {
+          const run = ++histRun, stale = () => run !== histRun || !body.isConnected;
+          trades = []; fails = []; loading = false;
+          if (HR.k === 'c' && !(HR.a && HR.b && HR.a <= HR.b)) return paint();
+          const { from, to } = range();
+          loading = true; paint();
+          try { const a = await api('/api/copy/activity'); if (stale()) return; other = ctOnly(a.recent).filter((r) => r.state !== 'closed'); }
+          catch (e) { if (stale()) return; fails.push(`Skipped and failed copies could not be loaded: ${e.message}`); }
+          for (const env of me.ctLinked ? ['demo', 'live'] : []) {
+            try {
+              let end = to;
+              while (end !== null) {
+                const r = await api(`/api/station/history?env=${env}&from=${from}&to=${end}`);
+                if (stale()) return;
+                trades.push(...r.trades.filter((t) => t.copied).map((t) => ({ ...t, account: env })));
+                end = r.next; paint();
+              }
+            } catch (e) {
+              if (stale()) return;
+              if (!/has no (demo|live) account/.test(e.message)) fails.push(`Some ${env} trades could not be loaded: ${e.message}`);      // having only one kind of account is normal
+            }
+          }
+          loading = false; paint();
+        };
+        load();
+      } };
   } };
 
   // ---------------------------------------------------------------- Settings: account, trading preferences, notifications, privacy and safety, help
