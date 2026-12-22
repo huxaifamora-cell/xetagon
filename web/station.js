@@ -439,10 +439,7 @@ const Station = (() => {
       ${row('tkSl', 'Stop loss', 'Drag the SL flag, or type', tk.sl, 'none', '<button type="button" class="ck-set" data-set="sl">Set</button><button type="button" class="ck-x" data-clr="sl" aria-label="Clear">&times;</button>')}
       ${row('tkTp', 'Take profit', 'Drag the TP flag, or type', tk.tp, 'none', '<button type="button" class="ck-set" data-set="tp">Set</button><button type="button" class="ck-x" data-clr="tp" aria-label="Clear">&times;</button>')}
       <div id="tkTrail"${tk.type === 'market' ? '' : ' hidden'}>
-        <label class="st-f"><span>Trailing stop loss %<small>keeps the stop x% behind the best price, once the trigger below is reached</small></span><input id="tkTsl" type="number" inputmode="decimal" step="1" min="1" value="${tk.tsl ?? ''}" placeholder="none"></label>
-        <label class="st-f"><span>TSL trigger ($)<small>profit in $, e.g. 10. Empty = trails from the start</small></span><input id="tkTslAt" type="number" inputmode="decimal" step="any" min="0" value="${tk.tslAt ?? ''}" placeholder="from the start"></label>
-        <label class="st-f"><span>Trailing take profit %<small>closes the trade when the price falls x% from its best, once the trigger below is reached</small></span><input id="tkTtp" type="number" inputmode="decimal" step="1" min="1" value="${tk.ttp ?? ''}" placeholder="none"></label>
-        <label class="st-f"><span>TTP trigger ($)<small>profit in $, e.g. 10. Needed for a trailing take profit</small></span><input id="tkTtpAt" type="number" inputmode="decimal" step="any" min="0" value="${tk.ttpAt ?? ''}" placeholder="required"></label>
+        ${trailFields('tk', { unit: tk.unit, tsl: tk.tsl, tslAt: tk.tslAt, ttp: tk.ttp, ttpAt: tk.ttpAt })}
         <p class="small">Kept by the server and watched every few seconds, even with the app closed. Market orders only: a limit / stop order has no trade yet.</p></div>
       <p class="small" id="tkInfo"></p><button class="btn st-send" id="tkSend"></button><p class="small">Trades from here carry the label <span class="px">xetagon-station</span> in cTrader.</p></div>`;
     const g = (id) => document.getElementById(id);
@@ -452,7 +449,8 @@ const Station = (() => {
       const sl = num(g('tkSl').value), tp = num(g('tkTp').value);
       let info = ''; if (ref && sl) { const r = Math.abs(ref - sl); info += `Risk ${fmt(r)} price units`; if (tp) info += ` &middot; reward ${fmt(Math.abs(tp - ref))} &middot; <b>1 : ${(Math.abs(tp - ref) / r).toFixed(2)}</b>`; }
       const tsl = num(g('tkTsl').value), ttp = num(g('tkTtp').value), tslAt = num(g('tkTslAt').value), ttpAt = num(g('tkTtpAt').value);
-      if (tk.type === 'market') { if (tsl) info += `${info ? ' &middot; ' : ''}Trailing SL ${tsl}%${tslAt ? ', trigger +$' + tslAt : ' from the start'}`; if (ttp) info += `${info ? ' &middot; ' : ''}Trailing TP ${ttp}% trigger +$${ttpAt || '?'}`; }
+      const tu = (x) => (g('tkUnit').value === 'usd' ? '$' + x : x + ' pips');
+      if (tk.type === 'market') { if (tsl) info += `${info ? ' &middot; ' : ''}Trailing SL ${tu(tsl)}${tslAt ? ', starts at ' + tu(tslAt) : ''}`; if (ttp) info += `${info ? ' &middot; ' : ''}Trailing TP ${tu(ttp)}, starts at ${tu(ttpAt || 0)}`; }
       g('tkInfo').innerHTML = info;
       if (q0) g('tkSpr').textContent = `Spread ${fmt(q0.ask - q0.bid)}`;
       const btn = g('tkSend'), side = tk.side;
@@ -461,7 +459,7 @@ const Station = (() => {
       btn.textContent = !canTrade() ? 'Read-only link: trading not allowed' : !side ? 'Pick buy or sell' : `${side === 'BUY' ? 'Buy' : 'Sell'} ${tk.type} ${lots} ${d.name}`;
     };
     ckRefresh = refresh;
-    const read = () => { tk.lots = num(g('tkLots').value); tk.price = num(g('tkPrice').value); tk.sl = num(g('tkSl').value); tk.tp = num(g('tkTp').value); tk.tsl = num(g('tkTsl').value); tk.tslAt = num(g('tkTslAt').value); tk.ttp = num(g('tkTtp').value); tk.ttpAt = num(g('tkTtpAt').value); };
+    const read = () => { tk.lots = num(g('tkLots').value); tk.price = num(g('tkPrice').value); tk.sl = num(g('tkSl').value); tk.tp = num(g('tkTp').value); tk.unit = g('tkUnit').value; tk.tsl = num(g('tkTsl').value); tk.tslAt = num(g('tkTslAt').value); tk.ttp = num(g('tkTtp').value); tk.ttpAt = num(g('tkTtpAt').value); };
     const refPx = () => { const q0 = quotes[ins.id]; return tk.type !== 'market' && tk.price ? tk.price : q0 ? (tk.side === 'SELL' ? q0.bid : q0.ask) : null; };
     const span = () => { const m = ckCv() && ckCv()._map; return m ? (m.hi - m.lo) : stepP * 100; };
     const dirOf = () => (tk.side === 'SELL' ? -1 : 1);
@@ -484,14 +482,14 @@ const Station = (() => {
     if (!(lots > 0)) return tell('Enter the volume in lots.');
     if (tk.type !== 'market' && !price) return tell('Enter the order price.');
     const m = tk.type === 'market', tsl = m ? num(document.getElementById('tkTsl').value) : null, tslAt = m ? num(document.getElementById('tkTslAt').value) : null, ttp = m ? num(document.getElementById('tkTtp').value) : null, ttpAt = m ? num(document.getElementById('tkTtpAt').value) : null;
-    for (const [v, n] of [[tsl, 'trailing stop loss'], [ttp, 'trailing take profit']]) if (v !== null && !(Number.isInteger(v) && v >= 1)) return tell(`The ${n} percentage must be a whole number, 1 or more.`);
-    if ((tslAt !== null && tslAt < 0) || (ttpAt !== null && ttpAt < 0)) return tell('A profit trigger is an amount of money, 0 or more.');
-    if (ttp && !(ttpAt > 0)) return tell('A trailing take profit needs its profit trigger (an amount above 0).');
+    const unit = m ? document.getElementById('tkUnit').value : 'pips', tu = (x) => (unit === 'usd' ? '$' + x : x + ' pips');
+    if ([tsl, tslAt, ttp, ttpAt].some((x) => x !== null && x < 0)) return tell('Trailing values cannot be negative.');
+    if (ttp && !(ttpAt > ttp)) return tell('Trailing take profit: the starting profit must be larger than the distance.');
     const where = env === 'live' ? 'LIVE ACCOUNT (real money)' : 'DEMO account';
-    ask(`${tk.side} ${tk.type.toUpperCase()} ${lots} lot ${d.name}${price && tk.type !== 'market' ? ' at ' + price : ''}\nStop loss ${sl || 'none'}, take profit ${tp || 'none'}${tsl ? `\nTrailing stop loss ${tsl}%${tslAt ? ', trigger +$' + tslAt : ' from the start'} (kept by the server)` : ''}${ttp ? `\nTrailing take profit ${ttp}%, trigger +$${ttpAt} (kept by the server)` : ''}\n${where}`, async () => {
+    ask(`${tk.side} ${tk.type.toUpperCase()} ${lots} lot ${d.name}${price && tk.type !== 'market' ? ' at ' + price : ''}\nStop loss ${sl || 'none'}, take profit ${tp || 'none'}${tsl ? `\nTrailing stop ${tu(tsl)}` : ''}${ttp ? `\nTrailing take profit ${tu(ttp)}, starts at ${tu(ttpAt)}` : ''}`, async () => {
       tk.busy = true; tell(''); document.getElementById('tkSend').disabled = true; document.getElementById('tkSend').textContent = 'SENDING...';
       try {
-        const r = await post('order', { symbolId: ins.id, side: tk.side, type: tk.type, lots, price, sl, tp, token: tk.token, ...(tsl || ttp ? { trail: { tsl: tsl || null, tslAt: tsl ? (tslAt || 0) : 0, ttp: ttp || null, ttpAt: ttp ? ttpAt : 0 } } : {}) });
+        const r = await post('order', { symbolId: ins.id, side: tk.side, type: tk.type, lots, price, sl, tp, token: tk.token, ...(tsl || ttp ? { trail: { unit, tsl: tsl || null, tslAt: tsl ? (tslAt || 0) : 0, ttp: ttp || null, ttpAt: ttp ? ttpAt : 0 } } : {}) });
         ls.set('bj_stn_lots', String(lots)); ops = null; tk.token = token(); tk.busy = false;
         flashMsg = (r.message || 'Order sent.') + ((tsl || ttp) ? (r.guard ? ' Trailing guard set: the server is watching it.' : ' The trade was sent but the trailing guard was not set; add it from the chart.') : ''); const wasMarket = tk.type === 'market'; tk = null; ckRefresh = null; scr = null; unbindBack(); tabk = 'operations'; opsTab = wasMarket ? 'positions' : 'orders'; opsOpen = true; posOpen = wasMarket; if (wasMarket) posTab = 'mine'; go('operations');
       } catch (e) { tk.busy = false; tell(e.message); const b = document.getElementById('tkSend'); if (b) { b.disabled = false; b.textContent = 'SEND AGAIN'; } }
@@ -507,6 +505,14 @@ const Station = (() => {
   const sumPl = (xs) => xs.reduce((a, x) => a + (Number(x.pnl) || 0), 0);
   // The fuel gauge itself (dial, needle, odometer) lives in gauge.js, shared with Copy trading.
   const { GC, gexe, milo, gauge, swing } = Gauge;
+  const trailFields = (pre, g) => {
+    const old = !g.unit && (g.tsl || g.ttp), v = (x) => (old ? '' : x || '');
+    const f = (id, label, hint, x) => `<label class="st-f"><span>${label}<small>${hint}</small></span><input id="${pre}${id}" type="number" inputmode="decimal" step="any" min="0" value="${x}"></label>`;
+    return (old ? '<p class="small">An older % trail is running. Saving new values replaces it.</p>' : '')
+      + `<label class="st-f"><span>Trail in<small>Applies to the four boxes below</small></span><select id="${pre}Unit"><option value="pips">Pips</option><option value="usd"${g.unit === 'usd' ? ' selected' : ''}>$ profit</option></select></label>`
+      + f('Tsl', 'Trailing stop: distance', 'How far the stop follows. Empty = off', v(g.tsl)) + f('TslAt', 'Trailing stop: start at', 'Profit needed first. Empty = now', v(g.tslAt))
+      + f('Ttp', 'Trailing take profit: distance', 'Closes after giving back this much. Empty = off', v(g.ttp)) + f('TtpAt', 'Trailing take profit: start at', 'Profit needed first. More than the distance', v(g.ttpAt));
+  };
   const edHtml = (p) => ed.mode === 'close'
     ? `<div class="st-ed"><label class="st-f"><span>Close lots<small>of ${p.lots}</small></span><input id="edLots" type="number" inputmode="decimal" step="any" value="${p.lots}"></label><div class="st-fuel"><i id="edBar" style="width:100%"></i></div><p class="small down" id="edErr" role="alert"></p><div class="row"><button class="btn sm danger" id="edGo">Close now</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`
     : modEd(p);
@@ -514,8 +520,7 @@ const Station = (() => {
   const edIn = (id, label, hint, v, extra = '') => `<label class="st-f"><span>${label}<small>${hint}</small></span><input id="${id}" type="number" inputmode="decimal" step="any" ${extra} value="${v ?? ''}"></label>`;
   const modEd = (p) => { const g = guards[String(p.id)] || {};
     return `<div class="st-ed">${edIn('edSize', 'Lot size', p.copied ? 'Copied trade: reduce only' : 'Raise to add, lower to close part', p.lots)}${edIn('edSl', 'Stop loss', 'Price. Empty = none', p.sl)}${edIn('edTp', 'Take profit', 'Price. Empty = none', p.tp)}`
-      + `${edIn('edTsl', 'Trailing stop loss %', 'Behind the best price. Empty = off', g.tsl, 'min="1"')}${edIn('edTslAt', 'Start at profit ($)', '0 or empty = at once', g.tslAt || '', 'min="0"')}`
-      + `${edIn('edTtp', 'Trailing take profit %', 'Closes on this pullback. Empty = off', g.ttp, 'min="1"')}${edIn('edTtpAt', 'Start at profit ($)', 'Needed for trailing take profit', g.ttpAt || '', 'min="0"')}`
+      + trailFields('ed', g)
       + `<p class="small down" id="edErr" role="alert"></p><div class="row"><button class="btn sm" id="edGo">Save</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`; };
   const ordEd = (o) => `<div class="st-ed"><label class="st-f"><span>Price</span><input id="edPx" type="number" inputmode="decimal" step="any" value="${o.price ?? ''}"></label><label class="st-f"><span>Stop loss</span><input id="edSl" type="number" inputmode="decimal" step="any" value="${o.sl ?? ''}"></label><label class="st-f"><span>Take profit</span><input id="edTp" type="number" inputmode="decimal" step="any" value="${o.tp ?? ''}"></label><p class="small down" id="edErr" role="alert"></p><div class="row"><button class="btn sm" id="edGo">Save</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`;
   const isSel = (id) => opSel !== null && String(opSel) === String(id);
@@ -534,7 +539,7 @@ const Station = (() => {
       ${kind === 'pos' ? `<span class="st-pl ${cls(o.pnl)}" data-pl>${o.pnl === null ? '-' : money(o.pnl)}</span>` : kind === 'ord' ? `<span class="px">${fx(o.price, o.digits)}</span><i class="st-stby">Waiting</i>` : `<span class="st-pl ${cls(o.pnl)}">${money(o.pnl)}</span><small>${fx(o.entry, o.digits)} &rarr; ${fx(o.exit, o.digits)}</small><small>${o.time ? new Date(o.time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</small>${o.copied ? `<small class="st-from">from <b>${o.master ? esc(o.master) : 'a master trader'}</b></small>` : ''}`}${kind === 'pos' ? posBtns(o.id) : ''}</div>`;
   };
   const openAttrs = (o, kind) => `class="st-gc open ${o.side === 'BUY' ? 'b' : 's'} sel" data-gid="${o.id}" data-kind="${kind}" tabindex="0"`;
-  const trailTxt = (id) => { const g = guards[String(id)]; if (!g) return ''; const one = (n, pc, at) => (pc > 0 ? `${n} ${pc}%${at > 0 ? ' from +$' + at : ''}` : ''); return `<div class="st-pr small">${[one('Trailing SL', g.tsl, g.tslAt), one('Trailing TP', g.ttp, g.ttpAt)].filter(Boolean).join(' &middot; ')}</div>`; };
+  const trailTxt = (id) => { const g = guards[String(id)]; if (!g) return ''; const u = (x) => (g.unit === 'usd' ? '$' + x : g.unit ? x + ' pips' : x + '%'); const one = (n, d, at) => (d > 0 ? `${n} ${u(d)}${at > 0 ? ' from ' + (g.unit ? u(at) : '$' + at) : ''}` : ''); return `<div class="st-pr small">${[one('Trailing SL', g.tsl, g.tslAt), one('Trailing TP', g.ttp, g.ttpAt)].filter(Boolean).join(' &middot; ')}</div>`; };
   const detPos = (p) => `<div ${openAttrs(p, 'pos')} data-pid="${p.id}"><div class="st-ph"><b>${esc(p.symbol)}</b><em class="st-side ${p.side === 'BUY' ? 'b' : 's'}">${p.side} ${p.lots}</em>${p.mine ? '<em class="st-bot">Station</em>' : ''}${p.copied ? '<em class="st-bot st-copy">Copy</em>' : ''}<span class="st-pl ${cls(p.pnl)}" data-pl>${p.pnl === null ? '-' : money(p.pnl)}</span></div>${p.copied ? fromHtml(p.master) : ''}${rBar(p)}
     <div class="st-pr small">entry <span class="px">${fx(p.entry, p.digits)}</span> &rarr; now <span class="px" data-now>${p.price === null ? '-' : fx(p.price, p.digits)}</span> &middot; SL <span class="px">${p.sl ? fx(p.sl, p.digits) : 'none'}</span> &middot; TP <span class="px">${p.tp ? fx(p.tp, p.digits) : 'none'}</span></div>${trailTxt(p.id)}
     ${ed && ed.kind === 'pos' && String(ed.id) === String(p.id) ? edHtml(p) : posBtns(p.id)}</div>`;
@@ -571,7 +576,7 @@ const Station = (() => {
     return `<div class="cs-tgs pa-tgs">${T.map(([k, name, n, subtxt, col]) => `<button type="button" class="cs-tg${n ? ' has' : ''}" style="--c:${col}" data-os="${k}"><i class="cs-tg-hole"></i><em class="cs-tg-bdg">${n}</em><span class="cs-tg-in"><span class="cs-tg-ic"><svg class="cs-i" viewBox="0 0 24 24" aria-hidden="true">${OPS_IC[k]}</svg></span><b>${name}</b><small>${subtxt}</small></span></button>`).join('')}</div>`;
   };
   const loadGuards = async () => { try { const r = await get('guards'); guards = Object.fromEntries((r.guards || []).map((g) => [String(g.positionId), g])); } catch { /* keep the last ones */ } };
-  const guardSig = () => JSON.stringify(Object.values(guards).map((g) => [g.positionId, g.tsl, g.tslAt, g.ttp, g.ttpAt]));
+  const guardSig = () => JSON.stringify(Object.values(guards).map((g) => [g.positionId, g.unit, g.tsl, g.tslAt, g.ttp, g.ttpAt]));
   async function drawOps(my) {
     const sub = (k, t, n) => `<button data-os="${k}" class="${opsTab === k ? 'on' : ''}">${t}${n === undefined ? '' : ` <span>${n}</span>`}</button>`;
     if (!ops) { body().innerHTML = '<p class="mut">Loading...</p>'; ops = await get('operations'); if (my !== seq || !alive()) return; }
@@ -678,9 +683,10 @@ const Station = (() => {
       const stops = {}, trail = {};
       if (changed('edSl')) stops.sl = val('edSl');
       if (changed('edTp')) stops.tp = val('edTp');
-      for (const [f, k] of [['tsl', 'edTsl'], ['tslAt', 'edTslAt'], ['ttp', 'edTtp'], ['ttpAt', 'edTtpAt']]) if (changed(k)) trail[f] = val(k);
-      for (const f of ['tsl', 'ttp']) if (trail[f] !== undefined && trail[f] !== null && !(Number.isInteger(trail[f]) && trail[f] >= 1)) return fail('A trailing percentage is a whole number, 1 or more.');
-      if (val('edTtp') > 0 && !(val('edTtpAt') > 0)) return fail('A trailing take profit needs a starting profit above 0.');
+      const unitWas = ([...el('edUnit').options].find((o) => o.defaultSelected) || el('edUnit').options[0]).value;
+      if (['edTsl', 'edTslAt', 'edTtp', 'edTtpAt'].some(changed) || (el('edUnit').value !== unitWas && (val('edTsl') || val('edTtp')))) Object.assign(trail, { unit: document.getElementById('edUnit').value, tsl: val('edTsl'), tslAt: val('edTslAt') || 0, ttp: val('edTtp'), ttpAt: val('edTtpAt') || 0 });
+      if (['edTsl', 'edTslAt', 'edTtp', 'edTtpAt'].some((k) => val(k) < 0)) return fail('Trailing values cannot be negative.');
+      if (val('edTtp') > 0 && !(val('edTtpAt') > val('edTtp'))) return fail('Trailing take profit: the starting profit must be larger than the distance.');
       const size = val('edSize'), diff = changed('edSize') ? Number(((size ?? 0) - p.lots).toFixed(6)) : 0;
       if (changed('edSize') && !(size > 0)) return fail('Lot size must be above 0. To close the whole trade, use Close.');
       if (diff > 0 && p.copied) return fail('Lots cannot be added to a copied trade. You can reduce it.');

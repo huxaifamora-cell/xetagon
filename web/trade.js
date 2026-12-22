@@ -194,7 +194,7 @@ const Trade = (() => {
       h += `<div class="tr-draft"><div class="tr-sct"><small style="flex:none">LOTS</small>${lotsBox}<button type="button" class="tr-x" data-t="cancel" aria-label="Close without trading" title="Close without trading">&times;</button></div><div class="tr-tog"><button data-t="usl" class="${draft.useSl ? 'on' : ''}">STOP LOSS ${draft.useSl ? dsd('sl') : 'OFF'}</button><button data-t="utp" class="${draft.useTp ? 'on' : ''}">TAKE PROFIT ${draft.useTp ? dsd('tp') : 'OFF'}</button><button data-t="utsl" class="${draft.tsl ? 'on' : ''}">TRAILING SL ${draft.tsl ? draft.tsl.toFixed(2) + '%' : 'OFF'}</button><button data-t="uttp" class="${draft.ttp ? 'on' : ''}">TRAILING TP ${draft.ttp ? draft.ttp.toFixed(2) + '%' : 'OFF'}</button></div>
         <p class="small" id="trInfo">${draftInfo()}</p>
         <div class="row"><button class="btn tr-go ${side === 'BUY' ? 'buy' : 'sell'}" data-t="place"${busy ? ' disabled' : ''}>${busy ? 'SENDING...' : `PLACE ${side} ${lots} ${esc(d.name)}`}</button><button class="btn ghost" data-t="cancel">CANCEL</button></div>
-        <p class="small">Drag the red and green lines on the chart, then tap the tiny tick on a line to set it (X removes it). TRAILING SL / TP add a trailing stop loss and take profit (a profit trigger in money, then a %), kept by the server. Double tap a set line to change it.</p></div>`;
+        <p class="small">Drag the red and green lines on the chart, then tap the tiny tick on a line to set it (X removes it). Trailing stop and trailing take profit are set in the order ticket or in Modify, in pips or $. Double tap a set line to change it.</p></div>`;
     }
     if (note) h += `<p class="st-msg tr-note">${esc(note)}</p>`;
     if (book.positions.length) h += '<div class="tr-sec">OPEN ON THIS SYMBOL</div>' + book.positions.map(p => `<div class="st-pos ${p.side === 'BUY' ? 'b' : 's'}"><div class="st-ph"><em class="st-side ${p.side === 'BUY' ? 'b' : 's'}">${p.side} ${p.lots}</em><span class="small">entry <span class="px">${fmt(p.entry)}</span> &middot; SL <span class="px">${p.sl ? fmt(p.sl) : 'none'}</span> &middot; TP <span class="px">${p.tp ? fmt(p.tp) : 'none'}</span>${gOf(p.id).tsl ? ` &middot; trailing SL ${gOf(p.id).tsl}%${gOf(p.id).tslAt > 0 ? ' after ' + money2(gOf(p.id).tslAt) : ''}${gOf(p.id).tslOn ? ' (on)' : ''}` : ''}${gOf(p.id).ttp ? ` &middot; trailing TP ${gOf(p.id).ttp}% after ${money2(gOf(p.id).ttpAt)}${gOf(p.id).ttpOn ? ' (on)' : ''}` : ''}</span><span class="st-pl ${p.pnl > 0 ? 'up' : p.pnl < 0 ? 'down' : 'mut'}" data-tpl="${p.id}">${money(p.pnl)}</span></div>
@@ -206,7 +206,7 @@ const Trade = (() => {
   // the buttons that add a line which is not set yet (SL, TP, trailing SL, trailing TP); they sit under the chart, so an unset line has no label on it
   function addButtons(kind, x, ro) {
     const set = f => (kind === 'pos' ? (f === 'sl' || f === 'tp' ? !!x[f] : !!gOf(x.id)[f]) : !!x[f]) || ovr[`${kind}:${x.id}:${f}`] !== undefined;
-    const list = (kind === 'pos' ? ['sl', 'tp', 'tsl', 'ttp'] : ['sl', 'tp']).filter(f => !set(f));
+    const list = (kind === 'pos' ? ['sl', 'tp'] : ['sl', 'tp']).filter(f => !set(f));
     return list.length ? `<div class="row tr-add">${list.map(f => `<button class="btn sm ghost" data-t="add" data-k="${kind}" data-s="${f}" data-id="${x.id}"${ro ? ' disabled' : ''}>+ ${f === 'sl' ? 'SL' : f === 'tp' ? 'TP' : f === 'tsl' ? 'TRAILING SL' : 'TRAILING TP'}</button>`).join('')}</div>` : '';
   }
   const dsd = k => { const ref = refOf(draft.side); return num(ref) ? sd(draft[k], ref, draft.dir) : fmt(draft[k]); };
@@ -372,7 +372,7 @@ const Trade = (() => {
       const pl = num(p.pnl) ? p.pnl : null, er = cockpit ? null : pill(`${p.side} ${p.lots}${pl === null ? '' : '  ' + money(pl)}`, 2, yE, BLUE, pl === null ? '#fff' : pl >= 0 ? UPTXT : DNTXT);
       if (!cockpit) axisTag(p.entry, yE, BLUE);
       const pk = f => `pos:${p.id}:${f}`, gg = gOf(p.id), vp = vpuOf(p, dir);
-      const T = k => { const pc = ovr[pk(k)] !== undefined ? ovr[pk(k)] : (gg[k] || null); if (pc === null) return null; return { pct: pc, at: ovr[pk(k + 'at')] !== undefined ? ovr[pk(k + 'at')] : (gg[k + 'At'] || 0), on: !!gg[k + 'On'] && !editing[pk(k)], peak: gg[k + 'Peak'] || 0, base: p.entry, dir, vpu: vp }; };
+      const T = () => null;      // trailing is set in the order ticket and in Modify, in pips or $
       const tsl = T('tsl'), ttp = T('ttp');
       pend = { t: tgt, base: p.entry, dir, has: { sl: num(val('pos', p.id, 'sl', p.sl)), tp: num(val('pos', p.id, 'tp', p.tp)), tsl: tsl !== null, ttp: ttp !== null }, trail: true };
       if (!cockpit) { stop('sl', val('pos', p.id, 'sl', p.sl), p.entry, dir, tgt); stop('tp', val('pos', p.id, 'tp', p.tp), p.entry, dir, tgt); }
