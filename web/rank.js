@@ -38,10 +38,16 @@ async function renderRank() {
     <p class="small">Link your real-money trading account. The more money in it, the higher your belt (starts at $50). Once you get a belt, you keep it.</p>
     <p class="small">${usd == null ? 'Link a live account to verify your balance.' : 'Live balance: ' + money(usd)}</p>
     ${next ? `<div style="background:var(--inner);height:8px"><div style="background:${beltTxt(n + 1)};height:8px;width:${pct}%"></div></div><p class="small">${BELTS[n]} at ${money(next)}</p>` : '<p class="small">You hold the highest belt.</p>'}</div>`
-    + BELTS.map((b, k) => `<div class="card" style="display:flex;align-items:center;gap:12px;">${belt(k + 1, 34)}<b style="flex:1;color:${beltTxt(k + 1)}">${b}</b><span class="mono" style="color:${beltTxt(k + 1)}">${money(BELT_USD[k])}</span><button class="btn" data-dl="${k}" aria-label="Download ${b} picture" style="min-height:38px;padding:6px 12px">PNG</button></div>`).join('');
+    + BELTS.map((b, k) => `<div class="card" data-req="${k}" tabindex="0" aria-expanded="false" style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;cursor:pointer">${belt(k + 1, 34)}<b style="flex:1;color:${beltTxt(k + 1)}">${b}</b><span class="mono" style="color:${beltTxt(k + 1)}">${money(BELT_USD[k])}</span><button class="btn" data-dl="${k}" aria-label="Download ${b} picture" style="min-height:38px;padding:6px 12px">PNG</button><p class="small" hidden style="flex-basis:100%;margin:0">${k < n ? 'You already have this belt.' : `Have ${money(BELT_USD[k])} or more in your linked real-money trading account to get this belt.`}</p></div>`).join('');
   const dlAll = document.createElement('div'); dlAll.className = 'card'; dlAll.style.textAlign = 'center';
   dlAll.innerHTML = '<p class="small">Download the ninja pictures to post on your social media.</p><button class="btn" data-dlall="1">Download all ranks (ZIP)</button>';
   view.firstElementChild.after(dlAll);
+  // Tap a belt to show or hide what it takes; the PNG button only downloads.
+  view.querySelectorAll('[data-req]').forEach(c => {
+    const toggle = e => { if (e.target.closest('button')) return; const p = c.querySelector('p'); p.hidden = !p.hidden; c.setAttribute('aria-expanded', String(!p.hidden)); };
+    c.onclick = toggle;
+    c.onkeydown = e => { if (e.key === 'Enter') toggle(e); };
+  });
   view.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => rkDownload(rkPng(Number(b.dataset.dl))));
   view.querySelector('[data-dlall]').onclick = () => rkDownload('xetagon-ninja-ranks.zip');
 }
