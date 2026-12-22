@@ -688,21 +688,14 @@ const CopyTab = (() => {
   const hBar = (o, mx) => `<div class="hbar" aria-hidden="true"><i class="${Number(o.pnl) >= 0 ? 'up' : 'down'}" style="width:${Math.max(4, Math.round((Math.abs(Number(o.pnl) || 0) / (mx || 1)) * 100))}%"></i></div>`;
   const gcard = (c, g, sel, still) => `<div class="st-gc ${sideCls(c.type)}${sel ? ' sel' : ''}" data-ck="${esc(c.key)}" role="button" tabindex="0">${rBar(g)}
     <b>${esc(c.symbol)}</b><em class="st-bot st-copy">Copy</em><small>${esc(c.type)} ${g.lots}</small><span class="st-pl ${pc(g.pnl)}">${g.pnl === null ? '-' : mny(g.pnl)}</span>${fromTag(c.masterName)}</div>`;
+  const lotTxt = (l) => (l > 0 ? `${Number(Number(l).toFixed(4))} lot` : '');
   const gdet = (c, g, still) => `<div class="st-det"><div class="st-ph"><b>${esc(c.symbol)}</b><em class="st-side ${sideCls(c.type)}">${esc(c.type)} ${g.lots}</em><em class="st-bot st-copy">Copy</em><span class="st-pl ${pc(g.pnl)}">${g.pnl === null ? '-' : mny(g.pnl)}</span></div>
     <div class="st-from small">Copied from <b>${c.masterName ? esc(c.masterName) : 'a master trader'}</b>${c.reversed ? ' (reversed)' : ''}</div>${rBar(g)}
     <div class="st-pr small">entry <span class="px">${fxp(g.entry, g.digits)}</span> &rarr; now <span class="px">${fxp(g.price, g.digits)}</span> &middot; SL <span class="px">${g.sl ? fxp(g.sl, g.digits) : 'none'}</span> &middot; TP <span class="px">${g.tp ? fxp(g.tp, g.digits) : 'none'}</span></div>
     <p class="cs-hint">${esc(c.account)} account${lagTxt(c.lagMs)}${c.state === 'close_failed' ? ' &middot; <span class="down">could not close yet, retrying</span>' : ''}</p>${c.note ? `<div class="cs-quote">&ldquo;${esc(c.note)}&rdquo;</div>` : ''}
     <div class="row"><button class="btn sm danger" data-close="${esc(c.key)}">Close now</button></div></div>`;
-  // Same layout as Ops: two gauges a row, the detail of the tapped one opens full width under its row.
-  const gridOf = (items, sel, still) => {
-    let out = '<div class="st-gg">';
-    items.forEach((it, i) => {
-      out += gcard(it.c, it.g, it.c.key === sel, still);
-      const rowEnd = i % 2 === 1 || i === items.length - 1, pick = rowEnd ? items.slice(i - (i % 2), i + 1).find((x) => x.c.key === sel) : null;
-      if (pick) out += gdet(pick.c, pick.g, still);
-    });
-    return out + '</div>';
-  };
+  // One copy per row; the detail of the tapped one opens under it.
+  const gridOf = (items, sel, still) => `<div class="st-gg one">${items.map((it) => gcard(it.c, it.g, it.c.key === sel, still) + (it.c.key === sel ? gdet(it.c, it.g, still) : '')).join('')}</div>`;
   S.ops = { draw() {
     return { sect: 'COPY TRADING · LIVE', title: 'Open copies', sub: 'Copy offers and open copies. Updates every few seconds.', body: '<div id="opsbody"><p class="cs-hint">Loading...</p></div>', foot: '<div id="opsfoot"></div>',
       wire(root) {
@@ -719,7 +712,7 @@ const CopyTab = (() => {
             + (open.length ? `<div class="st-sec"><b>Open copies <span>${open.length}</span></b>${total === null ? '' : `<em class="${pc(total)}">${mny(total)}</em>`}</div>` : '')
             + (withG.length ? '<p class="small st-key">Bar: stop loss at one end, take profit at the other &middot; white tick = entry &middot; dot = live price &middot; tap a copy</p>' + gridOf(withG, sel, still) : '')
             + noGauge.map((c) => `<div class="cs-mc"><div class="cs-trade"><span class="cs-side ${sideCls(c.type) || 'b'}">${esc(c.type)}</span><b>${esc(c.symbol)}</b>${c.reversed ? '<small>reversed</small>' : ''}</div>
-              <p class="cs-hint">${esc(c.masterName)} &middot; volume ${c.volume / 100} &middot; ${esc(c.account)}${lagTxt(c.lagMs)}${c.state === 'close_failed' ? ' &middot; <span class="down">could not close yet, retrying</span>' : ''}</p>
+              <p class="cs-hint">${esc(c.masterName)} ${c.lots > 0 ? ' &middot; ' + lotTxt(c.lots) : ''} &middot; ${esc(c.account)}${lagTxt(c.lagMs)}${c.state === 'close_failed' ? ' &middot; <span class="down">could not close yet, retrying</span>' : ''}</p>
               ${c.note ? `<div class="cs-quote">&ldquo;${esc(c.note)}&rdquo;</div>` : ''}<button class="cs-btn ghost" data-close="${esc(c.key)}">Close now</button></div>`).join('')
             + (offers.length || open.length ? '' : '<p class="cs-empty">Nothing right now. Copy offers from masters you follow in manual mode, and your open copies, show up here.</p>')
             + `<p class="cs-hint">Today's losses on copies: ${a.lostToday.toFixed(2)} USD &middot; closed ${a.closed.demo} demo, ${a.closed.live} live</p>` + row('Copy history', 'What was copied, skipped or failed', '', { go: 'ops-recent', chev: true });
@@ -751,11 +744,11 @@ const CopyTab = (() => {
   S['ops-recent'] = { load: () => api('/api/copy/activity'), draw(p, a) {
     const rec = a ? a.recent : [], done = rec.filter((r) => r.state === 'closed'), other = rec.filter((r) => r.state !== 'closed'), mx = Math.max(1, ...done.map((r) => Math.abs(Number(r.profit) || 0)));
     const card = (r) => { const g = { symbol: r.symbol, pnl: r.profit === null || r.profit === undefined ? 0 : Number(r.profit) };
-      return `<div class="st-gc ${sideCls(r.type)}" data-kind="his">${hBar(g, mx)}<b>${esc(r.symbol)}</b><em class="st-bot st-copy">Copy</em>${r.type ? `<small>${esc(r.type)}${r.volume ? ' ' + r.volume / 100 : ''}</small>` : ''}
-        <span class="st-pl ${pc(r.profit)}">${r.profit === null || r.profit === undefined ? 'closed' : mny(r.profit)}</span>${fromTag(r.masterName)}<small>${esc(r.account)} account${lagTxt(r.lagMs)}</small></div>`; };
+      return `<div class="st-gc ${sideCls(r.type)}" data-kind="his">${hBar(g, mx)}<b>${esc(r.symbol)}</b><em class="st-bot st-copy">Copy</em><small>${esc([r.type, lotTxt(r.lots) || (r.stake ? `stake ${r.stake}` : '')].filter(Boolean).join(' '))}</small>
+        <span class="st-pl ${pc(r.profit)}">${r.profit === null || r.profit === undefined ? 'P/L not available' : mny(r.profit)}</span>${fromTag(r.masterName)}<small>${esc(r.account)} account${lagTxt(r.lagMs)}</small></div>`; };
     const total = done.some((r) => r.profit !== null && r.profit !== undefined) ? done.reduce((t, r) => t + (Number(r.profit) || 0), 0) : null;
     return { sect: 'COPY TRADING · LIVE', title: 'Copy history', sub: 'Copied, skipped or failed.',
-      body: (done.length ? `<div class="st-sec"><b>CLOSED COPIES <span>${done.length}</span></b>${total === null ? '' : `<em class="${pc(total)}">${mny(total)}</em>`}</div><p class="small st-key">needle on the right = profit &middot; on the left = loss</p><div class="st-gg">${done.map(card).join('')}</div>` : '')
+      body: (done.length ? `<div class="st-sec"><b>CLOSED COPIES <span>${done.length}</span></b>${total === null ? '' : `<em class="${pc(total)}">${mny(total)}</em>`}</div><p class="small st-key">needle on the right = profit &middot; on the left = loss</p><div class="st-gg one">${done.map(card).join('')}</div>` : '')
         + (other.length ? `<div class="st-sec"><b>SKIPPED OR FAILED <span>${other.length}</span></b></div>` + other.map((r) => row(`${r.state === 'failed' ? 'Could not copy' : 'Skipped'} ${esc(r.masterName)} ${esc(r.symbol || '')}`, esc(r.reason || ''))).join('') : '')
         + (rec.length ? '' : '<p class="cs-empty">No results yet.</p>') };
   } };
