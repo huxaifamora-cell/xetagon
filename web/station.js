@@ -22,7 +22,7 @@ const Station = (() => {
 
   // ---- state (kept while the person moves between tabs and to the SORK page and back)
   let host = null, st = null, tabk = 'arsenal', scr = null, env = ls.get('bj_stn_env') === 'live' ? 'live' : 'demo', acct = '';
-  let list = null, listKey = '', ins = null, tk = null, ops = null, opsOpen = false, posOpen = false, histOpen = false, opsTab = 'positions', histTab = 'mine', posTab = 'mine', hist = null, ed = null, prof = null, prPage = null, intel = null, itf = ls.get('bj_stn_tf') || 'h1';
+  let list = null, listKey = '', ins = null, tk = null, ops = null, opsOpen = false, posOpen = false, histOpen = false, opsTab = 'positions', histTab = 'mine', posTab = 'mine', hist = null, histRange = { k: '7', a: '', b: '' }, ed = null, prof = null, prPage = null, intel = null, itf = ls.get('bj_stn_tf') || 'h1';
   let q = '', grp = 'all', sub = 'all', allSel = false, opSel = null, opAll = false, quotes = {}, timer = null, seq = 0, queue = null, flashMsg = '', picking = false;
   let favs = []; try { favs = JSON.parse(ls.get('bj_stn_fav') || '[]').filter(Number.isInteger); } catch { favs = []; }
 
@@ -51,7 +51,7 @@ const Station = (() => {
     let bar = document.getElementById('stSubBar');
     if (!bar) { bar = document.createElement('div'); bar.id = 'stSubBar'; bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Positions, orders and history'); document.body.appendChild(bar); window.addEventListener('resize', subBarPlace); }
     const key = (k, name, val, col) => `<button data-os=\"${k}\" class=\"${opsTab === k ? 'on' : ''}\" style=\"--c:${col}\" aria-pressed=\"${opsTab === k}\"><span>${name}</span><b>${val}</b></button>`;
-    bar.innerHTML = key('positions', 'POSITIONS', o.positions.length, HXC[6]) + key('orders', 'ORDERS', o.orders.length, HXC[8]) + key('history', 'HISTORY', '7D', HXC[2]);
+    bar.innerHTML = key('positions', 'POSITIONS', o.positions.length, HXC[6]) + key('orders', 'ORDERS', o.orders.length, HXC[8]) + key('history', 'HISTORY', 'LOG', HXC[2]);
     subBarPlace();
   };
   const every = (fn, ms) => { stopTimer(); timer = setInterval(() => { if (!alive()) return stopTimer(); fn(); }, ms); };
@@ -557,7 +557,7 @@ const Station = (() => {
   const TW_IC = { mine: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0114 0"/>', copied: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>' };
   const twoTags = (attr, T) => `<div class="cs-tgs pa-tgs">${T.map(([k, name, n, subtxt, col, ic]) => `<button type="button" class="cs-tg${n ? ' has' : ''}" style="--c:${col}" ${attr}="${k}"><i class="cs-tg-hole"></i><em class="cs-tg-bdg">${n}</em><span class="cs-tg-in"><span class="cs-tg-ic"><svg class="cs-i" viewBox="0 0 24 24" aria-hidden="true">${ic}</svg></span><b>${name}</b><small>${subtxt}</small></span></button>`).join('')}</div>`;
   const opsHome = (o) => {
-    const T = [['positions', 'Positions', o.positions.length, `${o.positions.length} open`, '#8FD14F'], ['orders', 'Orders', o.orders.length, `${o.orders.length} pending`, '#E3C16A'], ['history', 'History', '7D', 'Closed in the last 7 days', '#8DC3FF']];
+    const T = [['positions', 'Positions', o.positions.length, `${o.positions.length} open`, '#8FD14F'], ['orders', 'Orders', o.orders.length, `${o.orders.length} pending`, '#E3C16A'], ['history', 'History', 'LOG', 'All closed trades', '#8DC3FF']];
     return `<div class="cs-tgs pa-tgs">${T.map(([k, name, n, subtxt, col]) => `<button type="button" class="cs-tg${n ? ' has' : ''}" style="--c:${col}" data-os="${k}"><i class="cs-tg-hole"></i><em class="cs-tg-bdg">${n}</em><span class="cs-tg-in"><span class="cs-tg-ic"><svg class="cs-i" viewBox="0 0 24 24" aria-hidden="true">${OPS_IC[k]}</svg></span><b>${name}</b><small>${subtxt}</small></span></button>`).join('')}</div>`;
   };
   async function drawOps(my) {
@@ -593,18 +593,39 @@ const Station = (() => {
     const histHtml = () => {
       const cp = hist.trades.filter((t) => t.copied), me = hist.trades.filter((t) => !t.copied), copied = histTab === 'copied', xs = copied ? cp : me;
       const tab = (k, t, n) => `<button data-ht="${k}" class="${histTab === k ? 'on' : ''}" aria-pressed="${histTab === k}">${t} <span>${n}</span></button>`;
-      if (!histOpen) return twoTags('data-ht', [['mine', 'My trades', me.length, `${me.length} closed`, '#8FD14F', TW_IC.mine], ['copied', 'Copied trades', cp.length, `${cp.length} closed`, '#E3C16A', TW_IC.copied]]);
-      const tabs = '';
-      if (!xs.length) return `${tabs}<p class="mut">No ${copied ? 'copied' : 'personal'} trades closed in the last 7 days.</p>`;
+      const R = histRange, chip = (k, t) => `<button class="btn sm${R.k === k ? '' : ' ghost'}" data-hr="${k}" aria-pressed="${R.k === k}">${t}</button>`;
+      const picker = `<div class="row" style="flex-wrap:wrap;gap:6px">${chip('7', '7 days')}${chip('30', '30 days')}${chip('all', 'All')}${chip('c', 'Custom')}</div>`
+        + (R.k === 'c' ? `<div class="row" style="flex-wrap:wrap;gap:6px"><label class="st-f"><span>From</span><input type="date" id="hrA" value="${R.a}"></label><label class="st-f"><span>To</span><input type="date" id="hrB" value="${R.b}"></label><button class="btn sm" id="hrGo">Show</button></div>` : '')
+        + (hist.loading ? '<p class="mut">Loading older trades...</p>' : '') + (hist.failed ? '<p class="down">Some trades could not be loaded. Tap the range to try again.</p>' : '');
+      if (!histOpen) return picker + twoTags('data-ht', [['mine', 'My trades', me.length, `${me.length} closed`, '#8FD14F', TW_IC.mine], ['copied', 'Copied trades', cp.length, `${cp.length} closed`, '#E3C16A', TW_IC.copied]]);
+      const tabs = picker;
+      if (!xs.length) return `${tabs}<p class="mut">No ${copied ? 'copied' : 'personal'} trades closed in this period.</p>`;
       const mx = Math.max(1, ...xs.map((t) => Math.abs(Number(t.pnl) || 0))), total = sumPl(xs);
-      return `${tabs}<p class="small">Last 7 days &middot; result <b class="${cls(total)}">${money(total)}</b> &middot; the needle is locked where each trade ended: left = loss, right = profit</p>${gGrid(xs, 'his', null, mx)}`;
+      return `${tabs}<p class="small">${xs.length} trades &middot; result <b class="${cls(total)}">${money(total)}</b> &middot; the needle is locked where each trade ended: left = loss, right = profit</p>${gGrid(xs, 'his', null, mx)}`;
+    };
+    // reads the chosen period a piece at a time and draws as it arrives; picking another period drops the old read
+    const loadHist = async (repaint) => {
+      const R = histRange, day = 86400000, mine = hist = { trades: [], loading: true };
+      let from = R.k === 'all' ? 0 : Date.now() - Number(R.k) * day, to = Date.now();
+      if (R.k === 'c') { from = new Date(R.a + 'T00:00:00').getTime(); to = new Date(R.b + 'T23:59:59.999').getTime(); }
+      repaint();
+      try {
+        while (to !== null && hist === mine) {
+          const r = await get('history', { from, to });
+          if (hist !== mine) return;
+          mine.trades.push(...r.trades); to = r.next; mine.loading = to !== null; repaint();
+        }
+      } catch (e) { if (hist !== mine) return; mine.loading = false; mine.failed = true; tell(e.message); repaint(); }
     };
     let sigOf = '';
     const wireOps = (repaint) => {
-      document.querySelectorAll('[data-os]').forEach((b) => b.onclick = async () => { opsTab = b.dataset.os; opsOpen = true; ed = null; opSel = null; opAll = false; repaint(); if (opsTab === 'history' && !hist) { try { hist = await get('history'); } catch (e) { hist = { trades: [], total: 0 }; tell(e.message); } repaint(); } });
+      document.querySelectorAll('[data-os]').forEach((b) => b.onclick = async () => { opsTab = b.dataset.os; opsOpen = true; ed = null; opSel = null; opAll = false; repaint(); if (opsTab === 'history' && !hist) loadHist(repaint); });
       const bk = document.getElementById('opBk'); if (bk) bk.onclick = () => back();
       const eye = document.getElementById('opEye'); if (eye) eye.onclick = () => { setHide(!hideBal); repaint(); };
       body().querySelectorAll('[data-pt]').forEach((b) => b.onclick = () => { posTab = b.dataset.pt; posOpen = true; ed = null; opSel = null; opAll = false; repaint(); });
+      body().querySelectorAll('[data-hr]').forEach((b) => b.onclick = () => { histRange.k = b.dataset.hr; if (histRange.k !== 'c') return loadHist(repaint); repaint(); });
+      body().querySelectorAll('#hrA,#hrB').forEach((i) => i.onchange = () => { histRange[i.id === 'hrA' ? 'a' : 'b'] = i.value; });
+      const go_ = document.getElementById('hrGo'); if (go_) go_.onclick = () => { if (!histRange.a || !histRange.b || histRange.a > histRange.b) return tell('Choose a From date and a To date, with From first.'); loadHist(repaint); };
       body().querySelectorAll('[data-ht]').forEach((b) => b.onclick = () => { histTab = b.dataset.ht; histOpen = true; repaint(); });
       body().querySelectorAll('.st-gc[data-gid]:not([data-gid=""])').forEach((c) => { const t = () => { opSel = isSel(c.dataset.gid) ? null : c.dataset.gid; ed = null; repaint(); }; c.onclick = t; c.onkeydown = (e) => { if (e.key === 'Enter') t(); }; });
       body().querySelectorAll('[data-act]').forEach((b) => b.onclick = () => {
