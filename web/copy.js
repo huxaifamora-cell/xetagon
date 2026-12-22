@@ -178,7 +178,7 @@ const CopyTab = (() => {
     const step = (i, done, title, sub, goTo) => `<div class="cs-st2${done ? ' done' : ''}"${goTo && !done ? ` data-go="${goTo}"` : ''}><span class="cs-st2-n">${done ? ico('check') : i}</span><span class="cs-tx"><b>${title}</b><span>${sub}</span></span>${goTo && !done ? ico('chev', 'cs-ch') : ''}</div>`;
     return `<div class="cs-start"><p class="cs-start-t">Get started</p>${step(1, linked, 'Link your cTrader account', linked ? 'Linked' : 'So trades can be copied to you', 'set-acct')}${step(2, n > 0, 'Follow a master', n ? `Following ${n}` : 'Pick one below. You choose manual or auto-copy.', onDiscover ? '' : 'discover')}</div>`;
   };
-  // modern bits: a small area chart and an initials avatar (hue comes from the name)
+  // modern bits: a small area chart
   let sparkN = 0;
   const spark = (v, w = 120, h = 48) => {
     if (!Array.isArray(v) || v.length < 2) return '<span class="cs-nospark">No chart yet</span>';
@@ -186,7 +186,6 @@ const CopyTab = (() => {
     const d = v.map((x, i) => `${i ? 'L' : 'M'}${((i / (v.length - 1)) * w).toFixed(1)} ${(h - 3 - ((x - lo) / sp) * (h - 6)).toFixed(1)}`).join(' ');
     return `<svg class="cs-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".32"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><path d="${d} L${w} ${h} L0 ${h}Z" fill="url(#${id})"/><path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
   };
-  const avOf = (name) => { const t = String(name || '?').trim(); let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) % 360; const ini = t.split(/\s+/).map((x) => x[0]).join('').slice(0, 2).toUpperCase(); return `<span class="cs-av2" style="--h:${h}">${esc(ini)}</span>`; };
   function mcard(m) {
     const st = m.stats || {}, pos = (st.profit || 0) >= 0;
     const act = m.you ? '' : m.following ? `<button class="cs-btn ghost" data-go="hub" data-p="${P({ m: m.id })}">Rules ${ico('chev')}</button>`
@@ -196,11 +195,11 @@ const CopyTab = (() => {
     const meterBox = st.trustScore ? `${meter(st.trustScore)}<b>${st.trustScore}/10</b>` : '<em>not enough trades yet</em>';
     const fo = Math.max(0, Math.floor(Number(m.followers) || 0));
     return `<div class="cs-dt cs-tc" data-go="profile" data-p="${P({ id: m.id })}"><div class="cs-dt-in">
-      <div class="cs-tc-h">${avOf(m.name)}<div class="cs-dt-nm"><b>${esc(m.name)}${m.you ? ' <small>(you)</small>' : ''}${st.verified ? '<i class="cs-vf">&#10003;</i>' : ''}</b><span>${esc(m.headline || (m.style ? STYLES[m.style] : '') || 'Master trader')}</span></div>
+      <div class="cs-tc-h">${rankTag(m.rank, 28, false)}<div class="cs-dt-nm"><b>${esc(m.name)}${m.you ? ' <small>(you)</small>' : ''}${st.verified ? '<i class="cs-vf">&#10003;</i>' : ''}</b><span>${esc(m.headline || (m.style ? STYLES[m.style] : '') || 'Master trader')}</span></div>
         <span class="cs-dt-rb ${rib[1]}">${esc(String(rib[0]))}</span></div>
       <div class="cs-tc-m"><div><small class="cs-dt-l">Profit &middot; ${F.days} days</small>${st.trades ? `<div class="cs-big ${pos ? 'up' : 'down'}">${money(st.profit)}<small>USD</small></div>` : '<div class="cs-big mut">No trades</div>'}</div>
         <div class="cs-sparkbox">${spark(m.curve)}</div></div>
-      <div class="cs-tc-f"><span class="cs-pill2">${rankTag(m.rank, 18, false)}</span><span class="cs-pill2">${fo} follower${fo === 1 ? '' : 's'}</span><span class="cs-pill2 cs-pill-t">${st.trustScore ? `Trust ${st.trustScore}/10` : 'New'}</span></div>${act}</div></div>`;
+      <div class="cs-tc-f"><span class="cs-pill2">${fo} follower${fo === 1 ? '' : 's'}</span><span class="cs-pill2 cs-pill-t">${st.trustScore ? `Trust ${st.trustScore}/10` : 'New'}</span></div>${act}</div></div>`;
   }
   S.discover = {
     load: () => api('/api/copy/masters?' + new URLSearchParams({ q: F.q, sort: F.sort, days: F.days, trust: F.trust, style: F.style, fav: F.fav ? '1' : '0', verified: F.verified ? '1' : '0' })),
