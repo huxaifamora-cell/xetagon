@@ -829,7 +829,7 @@ const CopyTab = (() => {
           (canDo('engine') ? row('Copy engine', 'Status', '', { go: 'admin', chev: true }) : '')
           + (SLOT_ADMIN.some(canDo) ? row('Agents and slots', 'Agents, slots, prices and payments', '', { go: 'admin-slots', chev: true }) : '')
           + (canDo('settings') ? row('Owner settings', 'Switches, payouts, slots, links', '', { go: 'admin-settings', chev: true }) : '')
-          + (me.owner ? row('Admins', 'Add admins and choose what each can do', '', { go: 'admins', chev: true }) : '')) : ''),
+          + (canDo('admins') ? row('Admins', me.owner ? 'Add admins and choose what each can do' : 'Add admins and give them privileges you have', '', { go: 'admins', chev: true }) : '')) : ''),
       wire(root) {
         const on = (k, fn) => { const el = root.querySelector(`[data-f="${k}"]`); if (el) el.addEventListener('click', fn); };
         on('hb', () => { ls.set('bj_stn_hidebal', balHidden() ? '0' : '1'); render(); });
@@ -1326,21 +1326,22 @@ const CopyTab = (() => {
   const privLabel = (x, k) => (x.privileges.find((pv) => pv.key === k) || { label: k }).label;
   S.admins = { load: () => api('/api/admins').catch(() => null), draw(p, x) {
     if (!x) return { sect: 'COPY TRADING · ADMIN', title: 'Admins', body: '<p class="cs-empty">Only the owner can see this.</p>' };
-    const list = x.admins.map((a) => `<div class="cs-r cs-go" data-go="admin-edit" data-p="${P({ id: a.id })}"><span class="cs-tx"><b>${esc(a.name || 'Admin')}</b><span>id ${a.id} &middot; ${a.perms.map((k) => esc(privLabel(x, k))).join(', ')}</span></span></div>`).join('');
+    const list = x.admins.map((a) => `<div class="cs-r${a.editable ? ' cs-go' : ''}"${a.editable ? ` data-go="admin-edit" data-p="${P({ id: a.id })}"` : ''}><span class="cs-tx"><b>${esc(a.name || 'Admin')}</b><span>id ${a.id} &middot; ${a.perms.map((k) => esc(privLabel(x, k))).join(', ')}${a.editable ? '' : ' &middot; you cannot change this admin'}</span></span></div>`).join('');
     const kind = { add: 'added', change: 'changed', remove: 'removed' };
     const hist = x.history.map((h) => `<div class="cs-r"><span class="cs-tx"><b>${esc(h.byName || 'Owner')} ${kind[h.kind] || h.kind} ${esc(h.name || 'someone')}</b><span>${h.kind === 'remove' ? 'All privileges taken away' : h.perms.map((k) => esc(privLabel(x, k))).join(', ')} &middot; ${when(h.at)}</span></span></div>`).join('');
-    return { sect: 'COPY TRADING · ADMIN', title: 'Admins', sub: 'Admins can do only what you switch on for them. Only you can add or remove admins.',
-      body: (list ? acard(list) : '<p class="cs-empty">No admins yet. Tap Add an admin to give someone part of your work.</p>')
+    return { sect: 'COPY TRADING · ADMIN', title: 'Admins', sub: x.owner ? 'Admins can do only what you switch on for them. Admins with Manage admins can add and change other admins, but never beyond what they can do themselves.' : 'You can add admins and change the ones you are allowed to, giving only privileges you have yourself.',
+      body: (list ? acard(list) : '<p class="cs-empty">No admins yet. Tap Add an admin to give someone part of the work.</p>')
         + (hist ? lab('Recent changes') + acard(hist) : ''),
       foot: btn(`${ico('check')}Add an admin`, { id: 'adnew' }), wire(root) { root.querySelector('#adnew').onclick = () => go('admin-edit', {}); } };
   } };
   S['admin-edit'] = { load: () => api('/api/admins').catch(() => null), draw(p, x) {
     if (!x) return { sect: 'COPY TRADING · ADMIN', title: 'Admin', body: '<p class="cs-empty">Only the owner can see this.</p>' };
-    const cur = p.id ? x.admins.find((a) => a.id === p.id) : null, has = new Set(cur ? cur.perms : []);
+    const cur = p.id ? x.admins.find((a) => a.id === p.id) : null, has = new Set(cur ? cur.perms : []), give = new Set(x.grantable || []);
+    if (cur && !cur.editable) return { sect: 'COPY TRADING · ADMIN', title: esc(cur.name || 'Admin'), body: '<p class="cs-empty">You cannot change this admin. They can do things you cannot, they manage admins, or it is you.</p>' };
     return { sect: 'COPY TRADING · ADMIN', title: cur ? esc(cur.name || 'Admin') : 'Add an admin', sub: cur ? `Telegram id ${cur.id}` : 'Choose who they are and what they can do.',
       body: (cur ? '' : lab('Their Telegram id') + '<input class="cs-in" id="adid" type="number" inputmode="numeric" placeholder="Telegram id" aria-label="Their Telegram id"><p class="cs-hint">Ask them to open the app and tap Show my Telegram id, then send it to you.</p>')
-        + lab('What they can do') + acard(x.privileges.map((pv) => row(esc(pv.label) + (pv.sensitive ? ' (careful)' : ''), esc(pv.hint), sw(pv.key, has.has(pv.key)))).join(''))
-        + '<p class="cs-hint">What they do is recorded with their name. Only you can add or remove admins.</p>',
+        + lab('What they can do') + acard(x.privileges.map((pv) => row(esc(pv.label) + (pv.sensitive ? ' (careful)' : ''), esc(pv.hint), give.has(pv.key) ? sw(pv.key, has.has(pv.key)) : '<span class="cs-hint">Not yours to give</span>')).join(''))
+        + `<p class="cs-hint">What they do is recorded with their name, and the owner is told about every change.${x.owner ? '' : ' You can only give privileges you have yourself.'}</p>`,
       foot: btn(`${ico('check')}${cur ? 'Save' : 'Add admin'}`, { id: 'adsave' }) + (cur ? lnk('Remove this admin', 'adrm') : ''),
       wire(root) {
         root.querySelector('#adsave').onclick = () => {
