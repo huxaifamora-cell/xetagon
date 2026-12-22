@@ -437,7 +437,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
         if (sub === 'instrument') return json(res, 200, await desk.instrument(uid, env, acct, id));
         if (sub === 'intel') return json(res, 200, await desk.intel(uid, env, acct, id, String(q.get('tf') || 'h1')));
         if (sub === 'operations') return json(res, 200, await desk.operations(uid, env, acct));
-        if (sub === 'history') return json(res, 200, await desk.history(uid, env, acct, Number(q.get('days')) || 7));
+        if (sub === 'history') return json(res, 200, await desk.history(uid, env, acct, q.get('from') !== null ? { from: Number(q.get('from')), to: Number(q.get('to')) } : Number(q.get('days')) || 7));
         if (sub === 'profile') return json(res, 200, await desk.profile(uid, env, acct));
         if (sub === 'guards') return json(res, 200, { guards: store.guardsFor(uid, env).map(guardView) });
       }

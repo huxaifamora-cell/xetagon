@@ -295,13 +295,34 @@ export class CTraderDesk {
     out.pnl = round(out.pnl, 2); out.margin = round(out.margin, 2);
     return out;
   }
-  async history(tgId, env, acct, days = 7) {
-    const e = await this.#entry(tgId, env, acct), to = this.now(), from = to - Math.min(7, Math.max(1, Number(days) || 7)) * 86400000;
-    const r = await e.ses.ask(PT.DEAL_LIST_REQ, { ctidTraderAccountId: e.acct.id, fromTimestamp: from, toTimestamp: to, maxRows: 100 }, 20000);
-    if (isError(r)) throw bad('Could not read your history: ' + errorText(r), 502);
+  // range = a number of days, or { from, to } in ms (from 0 = since the account was opened). cTrader answers at most one week per request, so longer ranges are
+  // read week by week, newest first, up to 12 weeks per call; `next` is where the following call carries on (null = done).
+  async history(tgId, env, acct, range = 7) {
+    const e = await this.#entry(tgId, env, acct), WEEK = 7 * 86400000, now = this.now();
+    let to = now, floor = now - (Number(range) || 7) * 86400000;
+    if (typeof range === 'object') {
+      to = Math.min(now, Number(range.to) || now); floor = Math.max(0, Number(range.from) || 0);
+      if (!floor) {
+        const tr = await e.ses.ask(PT.TRADER_REQ, { ctidTraderAccountId: e.acct.id });
+        floor = (!isError(tr) && Number(tr.payload.trader?.registrationTimestamp)) || now - 5 * 365 * 86400000;
+      }
+    }
+    const deals = new Map(), windows = [], wait = () => new Promise((r) => setTimeout(r, 220));   // stays under cTrader's limit for history requests
+    let end = to, calls = 0;
+    while (end > floor && calls < 12) {
+      const from = Math.max(floor, end - WEEK);
+      if (calls++) await wait();
+      const r = await e.ses.ask(PT.DEAL_LIST_REQ, { ctidTraderAccountId: e.acct.id, fromTimestamp: from, toTimestamp: end, maxRows: 1000 }, 20000);
+      if (isError(r)) throw bad('Could not read your history: ' + errorText(r), 502);
+      const got = r.payload.deal || [], oldest = Math.min(...got.map((x) => Number(x.executionTimestamp)));
+      for (const x of got) deals.set(String(x.dealId), x);
+      if (got.some((x) => x.closePositionDetail)) windows.push([from, end]);
+      end = r.payload.hasMore && oldest > from && oldest < end ? oldest : from - 1;      // a full week: carry on from the oldest deal received
+    }
+    const next = end > floor ? end : null, all = [...deals.values()];
     const trades = [], opens = new Map();                                      // when each position was opened = its earliest deal that is not a close (if that deal is inside the period)
-    for (const x of r.payload.deal || []) { if (x.closePositionDetail || x.positionId === undefined) continue; const k = String(x.positionId), t = num(x.executionTimestamp); if (t !== null && (!opens.has(k) || t < opens.get(k))) opens.set(k, t); }
-    for (const x of r.payload.deal || []) {
+    for (const x of all) { if (x.closePositionDetail || x.positionId === undefined) continue; const k = String(x.positionId), t = num(x.executionTimestamp); if (t !== null && (!opens.has(k) || t < opens.get(k))) opens.set(k, t); }
+    for (const x of all) {
       const c = x.closePositionDetail; if (!c) continue;
       const sid = Number(x.symbolId), d = await this.#detail(e, sid).catch(() => null), dg = Number(c.moneyDigits) || 2;
       trades.push({ id: x.dealId, positionId: x.positionId, symbolId: sid, opened: opens.get(String(x.positionId)) ?? null, symbol: (e.byId.get(sid) || {}).name || String(sid), digits: d ? d.digits : 5,
@@ -311,14 +332,17 @@ export class CTraderDesk {
     }
     // The deals do not say who placed the trade: the orders of the same period do (label / comment). Best effort: when they cannot be read, the copy engine's own record is used.
     const tags = new Map();
-    try {
-      const ro = await e.ses.ask(PT.ORDER_LIST_REQ, { ctidTraderAccountId: e.acct.id, fromTimestamp: from - 6 * 3600000, toTimestamp: to }, 15000);
-      if (!isError(ro)) for (const o of ro.payload.order || []) { const td = o.tradeData || {}; if (o.positionId !== undefined && !tags.has(String(o.positionId)) && (td.label || td.comment)) tags.set(String(o.positionId), { label: td.label || '', comment: td.comment || '' }); }
-    } catch { /* the engine's record below still tells copies apart */ }
+    for (const [from, until] of windows) {
+      try {
+        await wait();
+        const ro = await e.ses.ask(PT.ORDER_LIST_REQ, { ctidTraderAccountId: e.acct.id, fromTimestamp: from - 6 * 3600000, toTimestamp: Math.min(until, from - 6 * 3600000 + WEEK) }, 15000);
+        if (!isError(ro)) for (const o of ro.payload.order || []) { const td = o.tradeData || {}; if (o.positionId !== undefined && !tags.has(String(o.positionId)) && (td.label || td.comment)) tags.set(String(o.positionId), { label: td.label || '', comment: td.comment || '' }); }
+      } catch { /* the engine's record below still tells copies apart */ }
+    }
     for (const t of trades) Object.assign(t, this.#origin(tgId, t.positionId, {}, tags.get(String(t.positionId)) || null));
     trades.sort((a, b) => b.time - a.time);
     const sum = (xs) => round(xs.reduce((s, t) => s + t.pnl, 0), 2);
-    return { trades, total: sum(trades), copiedTotal: sum(trades.filter((t) => t.copied)), mineTotal: sum(trades.filter((t) => !t.copied)) };
+    return { trades, next, total: sum(trades), copiedTotal: sum(trades.filter((t) => t.copied)), mineTotal: sum(trades.filter((t) => !t.copied)) };
   }
 
   // ---------------------------------------------------------------- SERVICE PROFILE
