@@ -25,7 +25,7 @@ const rkEsc = t => String(t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&l
 // the person's Telegram username (username when they have no first name), shown after the ninja in the belt colour
 const rkName = () => { const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user; return u ? (u.first_name || u.username || '') : ''; };
 function rkHeader(n) {
-  const el = document.getElementById('hrank'); if (el) el.innerHTML = `${belt(n, 24)}<b class="hr" style="color:${beltTxt(n)}">${n ? BELTS[n - 1] : 'No belt yet'}</b>${rkName() ? `<b class="hn" style="color:${beltTxt(n)}">${rkEsc(rkName())}</b>` : ''}`;
+  const el = document.getElementById('hrank'); if (el) el.innerHTML = `${belt(n, 24)}${n ? `<b class="hr" style="color:${beltTxt(n)}">${BELTS[n - 1]}</b>` : ''}${rkName() ? `<b class="hn" style="color:${beltTxt(n)}">${rkEsc(rkName())}</b>` : ''}`;
   const key = String(n); if (key !== rkSent) { rkSent = key; api('/api/rank', { method: 'POST', body: JSON.stringify({ r: n, b: null }) }).catch(() => {}); }
 }
 async function rkCheckIn() { rkHeader((await rk()).n); }
