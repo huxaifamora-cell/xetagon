@@ -26,6 +26,7 @@ import { Bot } from './telegram.js';
 import { TelegramBackup } from './backup.js';
 import { Payouts } from './payouts.js';
 import { Settings } from './settings.js';
+import { AdminRoster, PRIVILEGES, MAX_ADMINS } from './admins.js';
 import { createChain, TonPrice } from './tonchain.js';
 import { CopyLedger } from './copyledger.js';
 import { Service, formatAlert, formatSniperAlert, isSmcAlert } from './service.js';
@@ -107,7 +108,10 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
   };
   desk ||= new CTraderDesk({ link: ctrader, mode: cfg.stationMode || 'demo', botOf, copyOf: (uid, pos, comment) => (ctEngine.copyFor ? ctEngine.copyFor(uid, pos, comment) : null), log, settleMs: Number(cfg.probeSettleMs) > 0 ? Number(cfg.probeSettleMs) : 6000 });
   guards ||= new TrailGuard({ store, desk, log, intervalMs: Number(cfg.trailGuardMs) >= 1000 ? Number(cfg.trailGuardMs) : 3000, notify: (uid, text) => (bot ? bot.send(uid, text) : null) });   // trailing SL / TP in percent, watched every few seconds
-  const isAdmin = (id) => (cfg.adminIds || []).includes(id);
+  const isAdmin = (id) => (cfg.adminIds || []).includes(id);                  // the owner (ADMIN_IDS in Render): can do everything
+  const admins = new AdminRoster({ isOwner: (id) => isAdmin(id) });            // other admins, each with only the privileges the owner switched on
+  const can = (id, key) => isAdmin(id) || admins.has(id, key);
+  const isStaff = (id) => admins.isStaff(id);
   // Messages from the social side (new follower, approvals) go out the same way as the engines' messages; each kind can be muted by the person.
   social.notify ||= (id, text, kind) => engine.notify(id, text, kind);
   const tell = (id, kind, text) => { if (social.hears(id, kind)) Promise.resolve().then(() => engine.notify(id, text, kind)).catch(() => {}); };
@@ -351,6 +355,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (path.startsWith('/api/pay/')) return payApi(path, req, res, user);
     if (path.startsWith('/api/payout/')) return payoutApi(path, req, res, user);
     if (path.startsWith('/api/settings/')) return settingsApi(path, req, res, user);
+    if (path === '/api/admins' || path.startsWith('/api/admins/')) return adminsApi(path, req, res, user);
     if (path.startsWith('/api/slots/')) return slotsApi(path, req, res, user);
     if (path.startsWith('/api/copy/')) return copyApi(path, req, res, user);
     // ---- Link Deriv (test): start the login, list what Deriv returns, unlink. Balances only, nothing is saved across restarts.
@@ -559,7 +564,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     nonSmcAlerts: (v) => { svc.smcOnly = !v; },
   } });
   const slotsInfo = (uid) => ({ enforced: slots.enforced, exempt: isAdmin(uid), followerStars: slots.followerStars, masterStars: slots.masterStars, platformPrice: slots.platformPrice, packStars: slots.packStars, packSlots: slots.packSlots, minBulkSlots: MIN_BULK_SLOTS,
-    support: cfg.supportUrl || '', admin: isAdmin(uid), pay: payInfo(), agent: slots.agentView(uid) ? { ...slots.agentView(uid), recent: named(slots.agentView(uid).recent) } : null, master: slots.masterView(uid) });
+    support: cfg.supportUrl || '', admin: isStaff(uid), perms: admins.permsOf(uid), pay: payInfo(), agent: slots.agentView(uid) ? { ...slots.agentView(uid), recent: named(slots.agentView(uid).recent) } : null, master: slots.masterView(uid) });
   const named = (list) => list.map((e) => ({ ...e, fromName: e.from ? social.nameOf(e.from) : '', toName: e.to ? social.nameOf(e.to) : '' }));
   // What the bot holds in Stars right now (Bot API getMyStarBalance), read at most once a minute, so the owner page can say how much is safe to withdraw.
   const starBal = { at: 0, amount: null, error: '' };
@@ -571,11 +576,49 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     return { ...(await payouts.withdrawView(starBal.amount, payments ? payments.refundStars() : 0)), error: starBal.error };
   }
   const slotsAdmin = (withdraw = null) => { const o = slots.overview(); return { ...o, agents: o.agents.map((a) => ({ ...a, name: a.name || social.nameOf(a.id) })), masters: [...social.profiles].filter(([, p]) => p && p.master).map(([mid]) => { const v = slots.masterView(mid); return { id: mid, name: social.nameOf(mid), balance: v.balance, used: v.used, active: v.active }; }).sort((x, y) => String(x.name).localeCompare(String(y.name))).slice(0, 200), recent: named(o.recent), payments: payments ? payments.adminView() : null, payouts: payouts.adminView(), withdraw, prices: slots.prices() }; };
+
+  // What each admin page action needs, and what each person is allowed to see on the Agents and slots page.
+  const SLOT_NEEDS = { prices: 'prices', gift: 'gift', 'gift-master': 'gift', pack: 'credit', adjust: 'credit', agent: 'agents' };
+  const SLOT_PERMS = ['agents', 'gift', 'credit', 'prices', 'payments', 'payouts'];
+  const slotsAdminFor = (uid, withdraw = null) => {
+    const v = slotsAdmin(can(uid, 'payouts') ? withdraw : null);
+    v.perms = admins.permsOf(uid); v.owner = isAdmin(uid); v.paymentsOn = !!(payments && payments.enabled);
+    if (v.payments && !can(uid, 'payments')) v.payments = { enabled: v.payments.enabled };               // no payment details without that privilege
+    if (!can(uid, 'payouts')) { if (v.payments) delete v.payments.revenue; v.payouts = null; v.withdraw = null; }   // no earnings, wallet or payout details without that privilege
+    return v;
+  };
+  // The owner's list of admins: who they are and what each may do. Only the owner can see or change it.
+  async function adminsApi(path, req, res, user) {
+    if (!isAdmin(user.id)) return json(res, 403, { error: 'Not allowed.' });
+    const label = (keys) => keys.map((k) => (PRIVILEGES.find((p) => p.key === k) || { label: k }).label.toLowerCase()).join(', ');
+    const view = () => ({ privileges: PRIVILEGES, max: MAX_ADMINS,
+      admins: admins.list().map((a) => ({ ...a, name: social.nameOf(a.id), byName: a.by ? social.nameOf(a.by) : '' })),
+      history: admins.history.slice(-30).reverse().map((h) => ({ ...h, name: social.nameOf(h.id), byName: h.by ? social.nameOf(h.by) : '' })) });
+    if (path === '/api/admins' && req.method === 'GET') return json(res, 200, view());
+    if (req.method !== 'POST') return json(res, 404, { error: 'Unknown request.' });
+    const b = await readJson(req), id = Number(b.id);
+    if (path === '/api/admins/remove') {
+      const r = admins.remove(id, user.id);
+      if (!r.ok) return json(res, 400, { error: r.reason });
+      dm(id, 'You are no longer an admin of Xetagon.');
+      return json(res, 200, view());
+    }
+    if (path === '/api/admins') {
+      const before = admins.permsOf(id), want = Array.isArray(b.perms) ? b.perms.map(String) : [];
+      const risky = PRIVILEGES.filter((p) => p.sensitive && want.includes(p.key) && !before.includes(p.key)).map((p) => p.key);
+      if (risky.length && b.confirm !== true) return json(res, 400, { error: `Confirm to switch on: ${label(risky)}.`, needConfirm: true });
+      const r = admins.set(id, want, user.id);
+      if (!r.ok) return json(res, 400, { error: r.reason });
+      dm(id, r.added ? `You are now an admin of Xetagon. You can: ${label(r.perms)}. Find it in Copy trading, Settings, Admin.` : `Your admin privileges changed. You can now: ${label(r.perms)}.`);
+      return json(res, 200, view());
+    }
+    return json(res, 404, { error: 'Unknown request.' });
+  }
   // ---- payments: Telegram Stars orders and the owner's list of payments that need attention (payments.js)
   // Earnings and the payout wallet. Anyone can look at their own; the owner sees the payout wallet and what is owed to everyone.
   // The owner settings page: read every setting (with the value from Render beside it), change one, or put one back to the Render value.
   async function settingsApi(path, req, res, user) {
-    if (!isAdmin(user.id)) return json(res, 403, { error: 'Not allowed.' });
+    if (!can(user.id, 'settings')) return json(res, 403, { error: 'Not allowed.' });
     const view = () => { const v = settings.view(); v.history = v.history.map((h) => ({ ...h, byName: h.by ? social.nameOf(h.by) : '' })); return v; };
     if (path === '/api/settings/admin' && req.method === 'GET') return json(res, 200, view());
     if (path === '/api/settings/admin' && req.method === 'POST') {
@@ -594,7 +637,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
       const r = b.clear === true ? payouts.clearWallet(user.id) : payouts.setWallet(user.id, String(b.address || ''));
       return r.ok ? json(res, 200, payouts.meView(user.id)) : bad(r.reason);
     }
-    if (path === '/api/payout/admin' && req.method === 'GET') return isAdmin(user.id) ? json(res, 200, payouts.adminView()) : bad('Not allowed.', 403);
+    if (path === '/api/payout/admin' && req.method === 'GET') return can(user.id, 'payouts') ? json(res, 200, payouts.adminView()) : bad('Not allowed.', 403);
     return bad('Unknown request.', 404);
   }
 
@@ -606,12 +649,12 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (!payments || !payments.enabled) return bad('Payments are not switched on.', 503);
     social.touch(user.id, user.first_name);
     if (path === '/api/pay/order' && get) {
-      const o = payments.get(String(new URL(req.url, 'http://x').searchParams.get('id') || ''), user.id, isAdmin(user.id));
+      const o = payments.get(String(new URL(req.url, 'http://x').searchParams.get('id') || ''), user.id, can(user.id, 'payments'));
       if (!o) return bad('Payment not found.', 404);
       payments.sweep();
       return json(res, 200, { order: payments.view(o) });
     }
-    if (path === '/api/pay/admin' && get) return isAdmin(user.id) ? json(res, 200, payments.adminView()) : bad('Not allowed.', 403);
+    if (path === '/api/pay/admin' && get) return can(user.id, 'payments') ? json(res, 200, payments.adminView()) : bad('Not allowed.', 403);
     if (!post) return bad('not found', 404);
     const b = await readJson(req);
     if (path === '/api/pay/order') {
@@ -638,7 +681,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (slots.isAgent(user.id)) slots.touchAgent(user.id, { name: user.first_name, username: user.username });
     if (path === '/api/slots/me' && get) return json(res, 200, slotsInfo(user.id));
     if (path === '/api/slots/agents' && get) return json(res, 200, { agents: slots.directory(), support: cfg.supportUrl || '' });
-    if (path === '/api/slots/admin' && get) return isAdmin(user.id) ? json(res, 200, slotsAdmin(await withdrawNow())) : json(res, 403, { error: 'Not allowed.' });
+    if (path === '/api/slots/admin' && get) return SLOT_PERMS.some((k) => can(user.id, k)) ? json(res, 200, slotsAdminFor(user.id, can(user.id, 'payouts') ? await withdrawNow() : null)) : json(res, 403, { error: 'Not allowed.' });
     if (!post) return json(res, 404, { error: 'not found' });
     const b = await readJson(req);
     if (path === '/api/slots/sell') {                                // an Authorized Agent moves slots to a master (the master pays the agent outside the app)
@@ -650,32 +693,33 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
       return json(res, 200, { ok: true, ...slotsInfo(user.id), masterBalance: r.masterBalance });
     }
     if (!path.startsWith('/api/slots/admin/')) return json(res, 404, { error: 'not found' });
-    if (!isAdmin(user.id)) return json(res, 403, { error: 'Not allowed.' });
+    const need = SLOT_NEEDS[path.slice('/api/slots/admin/'.length)];                // each action needs its own privilege; the owner has them all
+    if (!need || !can(user.id, need)) return json(res, 403, { error: 'Not allowed.' });
     const a = id(b.agent);
     if (path === '/api/slots/admin/prices') {                        // the owner sets what an agent, a master and a follower pay; applies to new orders at once
       const r = slots.setPrices({ packStars: b.packStars, masterStars: b.masterStars, followerStars: b.followerStars }, user.id);
-      return r.ok ? json(res, 200, slotsAdmin()) : bad(r.reason);
+      return r.ok ? json(res, 200, slotsAdminFor(user.id)) : bad(r.reason);
     }
     if (path === '/api/slots/admin/agent') {                         // approve (active: true) or remove (active: false) an Authorized Agent, after the person contacted support
       if (a === null) return bad('Enter the Telegram id of the agent.');
       const r = b.active === false ? slots.removeAgent(a, user.id) : slots.approveAgent(a, user.id, { name: social.profiles.has(a) ? social.nameOf(a) : '' });
       if (!r.ok) return bad(r.reason);
       if (!r.already) dm(a, b.active === false ? 'You are no longer an Authorized Agent on XETAGON.' : 'You are now an Authorized Agent on XETAGON. Open the Copy tab (Profile, Slots) to see your agent desk. Your slots are added when your pack payment is confirmed.');
-      return json(res, 200, slotsAdmin());
+      return json(res, 200, slotsAdminFor(user.id));
     }
     if (path === '/api/slots/admin/gift') {                          // owner only: free slots for an agent. Allowed while payments are on; logged as a gift, not a sale
       if (a === null) return bad('Enter the Telegram id of the agent.');
       const r = slots.gift(a, b.slots, user.id, b.note);
       if (!r.ok) return bad(r.reason);
       dm(a, `${r.gifted} slot${r.gifted === 1 ? ' was' : 's were'} gifted to your agent desk. You now have ${r.balance}.`);
-      return json(res, 200, slotsAdmin());
+      return json(res, 200, slotsAdminFor(user.id));
     }
     if (path === '/api/slots/admin/gift-master') {                  // owner only: free slots for a master. Allowed while payments are on; logged as a gift, not a sale
       const m = id(b.master); if (m === null) return bad('Enter the Telegram id of the master.');
       const r = slots.giftMaster(m, b.slots, user.id, b.note);
       if (!r.ok) return bad(r.reason);
       tell(m, 'master', `${r.gifted} slot${r.gifted === 1 ? ' was' : 's were'} gifted to your account. You now have ${r.balance}.`);
-      return json(res, 200, slotsAdmin());
+      return json(res, 200, slotsAdminFor(user.id));
     }
     if ((path === '/api/slots/admin/pack' || path === '/api/slots/admin/adjust') && payments && payments.enabled) return bad('Slots are added automatically when the agent pays. Nothing is added or corrected by hand while payments are on.');
     if (path === '/api/slots/admin/pack') {                          // credit slots after the agent paid for a pack (only when payments are off)
@@ -683,12 +727,12 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
       const r = slots.creditPack(a, { packs: b.packs, slots: b.slots, by: user.id, note: b.note });
       if (!r.ok) return bad(r.reason);
       dm(a, `${r.credited} slot${r.credited === 1 ? '' : 's'} added to your agent desk. You now have ${r.balance}.`);
-      return json(res, 200, slotsAdmin());
+      return json(res, 200, slotsAdminFor(user.id));
     }
     if (path === '/api/slots/admin/adjust') {                        // correct a balance (a mistake, a refund)
       if (a === null) return bad('Enter the Telegram id of the agent.');
       const r = slots.adjust(a, b.delta, user.id, b.note);
-      return r.ok ? json(res, 200, slotsAdmin()) : bad(r.reason);
+      return r.ok ? json(res, 200, slotsAdminFor(user.id)) : bad(r.reason);
     }
     return json(res, 404, { error: 'not found' });
   }
@@ -697,7 +741,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     const get = req.method === 'GET', post = req.method === 'POST', linked = () => link.enabled && link.status(user.id).linked;
     const bad = (reason) => json(res, 400, { error: reason });
     const id = (v) => { const n = Number(v); return Number.isInteger(n) ? n : null; };
-    if (path === '/api/copy/me' && get) return json(res, 200, { ...social.me(user.id), id: user.id, admin: isAdmin(user.id), demoFirst: { need: Number(cfg.copyDemoFirst) || 0, done: ledger.closedCopies(user.id, 'demo'), exempt: isAdmin(user.id) }, linked: !!linked(), ctLinked: ctrader.enabled && ctrader.status(user.id).linked, ctScope: ctrader.enabled ? ctrader.status(user.id).scope : null, engine: engine.mode, slots: slotsInfo(user.id), pendingOffers: activity(user.id).offers.length, balance: ctEngine.fbal.get(user.id) ?? null });
+    if (path === '/api/copy/me' && get) return json(res, 200, { ...social.me(user.id), id: user.id, admin: isStaff(user.id), owner: isAdmin(user.id), perms: admins.permsOf(user.id), demoFirst: { need: Number(cfg.copyDemoFirst) || 0, done: ledger.closedCopies(user.id, 'demo'), exempt: isAdmin(user.id) }, linked: !!linked(), ctLinked: ctrader.enabled && ctrader.status(user.id).linked, ctScope: ctrader.enabled ? ctrader.status(user.id).scope : null, engine: engine.mode, slots: slotsInfo(user.id), pendingOffers: activity(user.id).offers.length, balance: ctEngine.fbal.get(user.id) ?? null });
     if (path === '/api/copy/symbols' && get) {                     // every symbol cTrader offers, for the Symbols settings page
       // Someone who linked cTrader gets the list of their own account (their broker's names). Everybody else, and anyone whose own list fails, gets the server's shared list: no linking needed.
       if (ctrader.enabled && ctrader.status(user.id).linked) { const r = await ctrader.allSymbols(user.id); if (r.ok) return json(res, 200, { symbols: r.symbols }); }
@@ -716,7 +760,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
       if (!p) return json(res, 404, { error: 'That master is not available.' });
       return json(res, 200, { ...p, shareUrl: shareUrl(m), preview: p.following ? (p.platform === 'ctrader' ? ctEngine : engine).preview(user.id, m) : null });
     }
-    if (path === '/api/copy/admin' && get) return isAdmin(user.id) ? json(res, 200, adminSummary()) : json(res, 403, { error: 'Not allowed.' });
+    if (path === '/api/copy/admin' && get) return can(user.id, 'engine') ? json(res, 200, adminSummary()) : json(res, 403, { error: 'Not allowed.' });
     if (path === '/api/copy/activity' && get) return json(res, 200, activity(user.id));
     if (!post) return json(res, 404, { error: 'not found' });
     const b = await readJson(req);
@@ -961,9 +1005,10 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (payments) log.info(`restored ${payments.importState((backup.extra || {}).pm)} payment records from the Telegram backup`);
     log.info(`restored ${payouts.importState((backup.extra || {}).po)} payout records from the Telegram backup`);
     log.info(`restored ${settings.importState((backup.extra || {}).st)} owner settings from the Telegram backup`);
+    log.info(`restored ${admins.importState((backup.extra || {}).ad)} admins from the Telegram backup`);
     if (cfg.payoutBackfill && payments) log.info(`payout backfill: credited ${payouts.backfill([...payments.orders.values()])} earlier sales`);
     // dl = the linked Deriv logins, ENCRYPTED with DERIV_LINK_KEY. Without that key the file is useless to anyone. With linking off, the saved ones are carried over untouched.
-    const extra = () => ({ xp: store.exportXp(), ranks: store.exportRanks(), bf: store.exportBalanceFloors(), pa: store.exportPriceAlerts(), sf: store.exportSniper(), tg: store.exportGuards(), dl: link.enabled ? link.exportLinks() : ((backup.extra || {}).dl || {}), cs: social.exportState(), sl: slots.exportState(), pm: payments ? payments.exportState() : ((backup.extra || {}).pm || {}), po: payouts.exportState(), st: settings.exportState(), cl: ledger.exportState(), ce: engine.exportState(), cc: ctEngine.exportState(), ct: ctrader.enabled ? ctrader.exportLinks() : ((backup.extra || {}).ct || {}) });
+    const extra = () => ({ xp: store.exportXp(), ranks: store.exportRanks(), bf: store.exportBalanceFloors(), pa: store.exportPriceAlerts(), sf: store.exportSniper(), tg: store.exportGuards(), dl: link.enabled ? link.exportLinks() : ((backup.extra || {}).dl || {}), cs: social.exportState(), sl: slots.exportState(), ad: admins.exportState(), pm: payments ? payments.exportState() : ((backup.extra || {}).pm || {}), po: payouts.exportState(), st: settings.exportState(), cl: ledger.exportState(), ce: engine.exportState(), cc: ctEngine.exportState(), ct: ctrader.enabled ? ctrader.exportLinks() : ((backup.extra || {}).ct || {}) });
     store.onUsersChanged = () => backup.schedule(() => store.exportUsers(), extra);
     link.onChange = () => { backup.schedule(() => store.exportUsers(), extra); resync(); };
     social.onChange = () => { backup.schedule(() => store.exportUsers(), extra); resync(); };
@@ -971,6 +1016,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (payments) payments.onChange = () => backup.schedule(() => store.exportUsers(), extra);
     payouts.onChange = () => backup.schedule(() => store.exportUsers(), extra);
     settings.onChange = () => backup.schedule(() => store.exportUsers(), extra);
+    admins.onChange = () => backup.schedule(() => store.exportUsers(), extra);
     persistState = async () => { backup.schedule(() => store.exportUsers(), extra); await backup.flush(); return !backup.failed; };
     engine.onChange = () => backup.schedule(() => store.exportUsers(), extra);
     ledger.onChange = () => backup.schedule(() => store.exportUsers(), extra);
@@ -1138,7 +1184,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     store.close?.();
   }
 
-  return { server, start, stop, svc, store, notify, checkPriceAlerts, checkSniperFlows, smc, prices, desk, stn, slots, social, payments, payouts, settings, onUpdate };
+  return { server, start, stop, svc, store, notify, checkPriceAlerts, checkSniperFlows, smc, prices, desk, stn, slots, social, payments, payouts, settings, admins, onUpdate };
 }
 
 // ------------------------------------------------------------ main
