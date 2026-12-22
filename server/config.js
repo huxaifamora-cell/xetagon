@@ -101,6 +101,7 @@ export function loadConfig() {
     // Copy trading: Telegram ids that may open the admin page (Copy, Me) and skip the demo-first rule; and how many closed copies on a demo account a person needs before
     // they can switch a follow to live (0 = no rule).
     adminIds: (e.ADMIN_IDS || '').split(',').map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n !== 0),
+    adminPasswordReset: (e.ADMIN_PASSWORD_RESET || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n !== 0),   // ids whose Admin password is cleared at startup
     copyDemoFirst: Number.isInteger(Number(e.COPY_DEMO_FIRST)) && e.COPY_DEMO_FIRST !== undefined && e.COPY_DEMO_FIRST !== '' && Number(e.COPY_DEMO_FIRST) >= 0 ? Number(e.COPY_DEMO_FIRST) : 3,
     // Cockpit (Terminal > Cockpit): trading from the app on the person's own linked cTrader account.
     // STATION_MODE: off = no orders, demo (default) = demo accounts only, live = live accounts too.

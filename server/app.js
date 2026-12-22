@@ -26,6 +26,7 @@ import { Bot } from './telegram.js';
 import { TelegramBackup } from './backup.js';
 import { Payouts } from './payouts.js';
 import { Settings } from './settings.js';
+import { adminLock, ADMIN_PATHS } from './adminlock.js';
 import { AdminRoster, PRIVILEGES, MAX_ADMINS } from './admins.js';
 import { createChain, TonPrice } from './tonchain.js';
 import { CopyLedger, trimHistory } from './copyledger.js';
@@ -111,6 +112,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
   const isAdmin = (id) => (cfg.adminIds || []).includes(id);                  // the owner (ADMIN_IDS in Render): can do everything
   const admins = new AdminRoster({ isOwner: (id) => isAdmin(id) });            // other admins, each with only the privileges the owner switched on
   const can = (id, key) => isAdmin(id) || admins.has(id, key);
+  const lock = adminLock({ reset: cfg.adminPasswordReset || [] });
   const isStaff = (id) => admins.isStaff(id);
   // Messages from the social side (new follower, approvals) go out the same way as the engines' messages; each kind can be muted by the person.
   social.notify ||= (id, text, kind) => engine.notify(id, text, kind);
@@ -352,6 +354,17 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (path === '/api/ctrader/watch' && req.method === 'POST') return ctraderWatch(res, user, await readJson(req));
     if (path === '/api/ctrader/unlink' && req.method === 'POST') return json(res, 200, { ok: ctrader.unlink(user.id), note: 'Also remove the app in your cTrader ID settings.' });
     if (path.startsWith('/api/station/')) return stationApi(path, req, res, user, q);
+    if (path === '/api/admin-unlock' && req.method === 'POST') {
+      if (!isStaff(user.id)) return json(res, 403, { error: 'Not allowed.' });
+      const r = lock.unlock(user.id, (await readJson(req)).password);
+      return json(res, r.status || 200, r);
+    }
+    if (path === '/api/admin-password' && req.method === 'POST') {
+      if (!isStaff(user.id)) return json(res, 403, { error: 'Not allowed.' });
+      const b = await readJson(req), r = lock.set(user.id, b.password, b.current);
+      return json(res, r.status || 200, r);
+    }
+    if (ADMIN_PATHS.test(path) && !lock.open(user.id, req.headers['x-admin-pass'])) return json(res, 403, { error: 'Enter the admin password.' });
     if (path.startsWith('/api/pay/')) return payApi(path, req, res, user);
     if (path.startsWith('/api/payout/')) return payoutApi(path, req, res, user);
     if (path.startsWith('/api/settings/')) return settingsApi(path, req, res, user);
@@ -602,8 +615,14 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (path === '/api/admins' && req.method === 'GET') return json(res, 200, view());
     if (req.method !== 'POST') return json(res, 404, { error: 'Unknown request.' });
     const b = await readJson(req), id = Number(b.id);
+    if (path === '/api/admins/reset-password' && req.method === 'POST') {          // owner only, for an admin who forgot theirs
+      if (!isAdmin(user.id)) return json(res, 403, { error: 'Only the owner can reset a password.' });
+      lock.remove(Number((await readJson(req)).id));
+      return json(res, 200, { ok: true });
+    }
     if (path === '/api/admins/remove') {
       const r = admins.remove(id, user.id);
+      if (!admins.list().some((x) => x.id === id)) lock.remove(id);
       if (!r.ok) return json(res, 400, { error: r.reason });
       dm(id, 'You are no longer an admin of Xetagon.');
       tellOwner(`${social.nameOf(user.id)} removed ${social.nameOf(id)} as an admin.`);
@@ -748,7 +767,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     const get = req.method === 'GET', post = req.method === 'POST', linked = () => link.enabled && link.status(user.id).linked;
     const bad = (reason) => json(res, 400, { error: reason });
     const id = (v) => { const n = Number(v); return Number.isInteger(n) ? n : null; };
-    if (path === '/api/copy/me' && get) return json(res, 200, { ...social.me(user.id), id: user.id, admin: isStaff(user.id), owner: isAdmin(user.id), perms: admins.permsOf(user.id), demoFirst: { need: Number(cfg.copyDemoFirst) || 0, done: ledger.closedCopies(user.id, 'demo'), exempt: isAdmin(user.id) }, linked: !!linked(), ctLinked: ctrader.enabled && ctrader.status(user.id).linked, ctScope: ctrader.enabled ? ctrader.status(user.id).scope : null, engine: engine.mode, slots: slotsInfo(user.id), pendingOffers: activity(user.id).offers.length, balance: ctEngine.fbal.get(user.id) ?? null });
+    if (path === '/api/copy/me' && get) return json(res, 200, { ...social.me(user.id), id: user.id, admin: isStaff(user.id), adminLock: lock.has(user.id), owner: isAdmin(user.id), perms: admins.permsOf(user.id), demoFirst: { need: Number(cfg.copyDemoFirst) || 0, done: ledger.closedCopies(user.id, 'demo'), exempt: isAdmin(user.id) }, linked: !!linked(), ctLinked: ctrader.enabled && ctrader.status(user.id).linked, ctScope: ctrader.enabled ? ctrader.status(user.id).scope : null, engine: engine.mode, slots: slotsInfo(user.id), pendingOffers: activity(user.id).offers.length, balance: ctEngine.fbal.get(user.id) ?? null });
     if (path === '/api/copy/symbols' && get) {                     // every symbol cTrader offers, for the Symbols settings page
       // Someone who linked cTrader gets the list of their own account (their broker's names). Everybody else, and anyone whose own list fails, gets the server's shared list: no linking needed.
       if (ctrader.enabled && ctrader.status(user.id).linked) { const r = await ctrader.allSymbols(user.id); if (r.ok) return json(res, 200, { symbols: r.symbols }); }
@@ -1012,10 +1031,11 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (payments) log.info(`restored ${payments.importState((backup.extra || {}).pm)} payment records from the Telegram backup`);
     log.info(`restored ${payouts.importState((backup.extra || {}).po)} payout records from the Telegram backup`);
     log.info(`restored ${settings.importState((backup.extra || {}).st)} owner settings from the Telegram backup`);
+    lock.importState((backup.extra || {}).ap);
     log.info(`restored ${admins.importState((backup.extra || {}).ad)} admins from the Telegram backup`);
     if (cfg.payoutBackfill && payments) log.info(`payout backfill: credited ${payouts.backfill([...payments.orders.values()])} earlier sales`);
     // dl = the linked Deriv logins, ENCRYPTED with DERIV_LINK_KEY. Without that key the file is useless to anyone. With linking off, the saved ones are carried over untouched.
-    const extra = () => ({ xp: store.exportXp(), ranks: store.exportRanks(), bf: store.exportBalanceFloors(), pa: store.exportPriceAlerts(), sf: store.exportSniper(), tg: store.exportGuards(), dl: link.enabled ? link.exportLinks() : ((backup.extra || {}).dl || {}), cs: social.exportState(), sl: slots.exportState(), ad: admins.exportState(), pm: payments ? payments.exportState() : ((backup.extra || {}).pm || {}), po: payouts.exportState(), st: settings.exportState(), cl: ledger.exportState(), ce: engine.exportState(), cc: ctEngine.exportState(), ct: ctrader.enabled ? ctrader.exportLinks() : ((backup.extra || {}).ct || {}) });
+    const extra = () => ({ xp: store.exportXp(), ranks: store.exportRanks(), bf: store.exportBalanceFloors(), pa: store.exportPriceAlerts(), sf: store.exportSniper(), tg: store.exportGuards(), dl: link.enabled ? link.exportLinks() : ((backup.extra || {}).dl || {}), cs: social.exportState(), sl: slots.exportState(), ad: admins.exportState(), ap: lock.exportState(), pm: payments ? payments.exportState() : ((backup.extra || {}).pm || {}), po: payouts.exportState(), st: settings.exportState(), cl: ledger.exportState(), ce: engine.exportState(), cc: ctEngine.exportState(), ct: ctrader.enabled ? ctrader.exportLinks() : ((backup.extra || {}).ct || {}) });
     store.onUsersChanged = () => backup.schedule(() => store.exportUsers(), extra);
     link.onChange = () => { backup.schedule(() => store.exportUsers(), extra); resync(); };
     social.onChange = () => { backup.schedule(() => store.exportUsers(), extra); resync(); };
@@ -1023,7 +1043,7 @@ export function createApp({ cfg = loadConfig(), store, svc, deriv, prices, bot, 
     if (payments) payments.onChange = () => backup.schedule(() => store.exportUsers(), extra);
     payouts.onChange = () => backup.schedule(() => store.exportUsers(), extra);
     settings.onChange = () => backup.schedule(() => store.exportUsers(), extra);
-    admins.onChange = () => backup.schedule(() => store.exportUsers(), extra);
+    admins.onChange = lock.onChange = () => backup.schedule(() => store.exportUsers(), extra);
     persistState = async () => { backup.schedule(() => store.exportUsers(), extra); await backup.flush(); return !backup.failed; };
     engine.onChange = () => backup.schedule(() => store.exportUsers(), extra);
     ledger.onChange = () => backup.schedule(() => store.exportUsers(), extra);
