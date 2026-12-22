@@ -507,9 +507,9 @@ const Station = (() => {
   // The fuel gauge itself (dial, needle, odometer) lives in gauge.js, shared with Copy trading.
   const { GC, gexe, milo, gauge, swing } = Gauge;
   const edHtml = (p) => ed.mode === 'close'
-    ? `<div class="st-ed"><label class="st-f"><span>Close lots<small>of ${p.lots}</small></span><input id="edLots" type="number" inputmode="decimal" step="any" value="${p.lots}"></label><div class="st-fuel"><i id="edBar" style="width:100%"></i></div><div class="row"><button class="btn sm danger" id="edGo">Close now</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`
-    : `<div class="st-ed"><label class="st-f"><span>Stop loss<small>Empty = none</small></span><input id="edSl" type="number" inputmode="decimal" step="any" value="${p.sl ?? ''}"></label><label class="st-f"><span>Take profit<small>Empty = none</small></span><input id="edTp" type="number" inputmode="decimal" step="any" value="${p.tp ?? ''}"></label><div class="row"><button class="btn sm" id="edGo">Save</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`;
-  const ordEd = (o) => `<div class="st-ed"><label class="st-f"><span>Price</span><input id="edPx" type="number" inputmode="decimal" step="any" value="${o.price ?? ''}"></label><label class="st-f"><span>Stop loss</span><input id="edSl" type="number" inputmode="decimal" step="any" value="${o.sl ?? ''}"></label><label class="st-f"><span>Take profit</span><input id="edTp" type="number" inputmode="decimal" step="any" value="${o.tp ?? ''}"></label><div class="row"><button class="btn sm" id="edGo">Save</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`;
+    ? `<div class="st-ed"><label class="st-f"><span>Close lots<small>of ${p.lots}</small></span><input id="edLots" type="number" inputmode="decimal" step="any" value="${p.lots}"></label><div class="st-fuel"><i id="edBar" style="width:100%"></i></div><p class="small down" id="edErr" role="alert"></p><div class="row"><button class="btn sm danger" id="edGo">Close now</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`
+    : `<div class="st-ed"><label class="st-f"><span>Stop loss<small>Empty = none</small></span><input id="edSl" type="number" inputmode="decimal" step="any" value="${p.sl ?? ''}"></label><label class="st-f"><span>Take profit<small>Empty = none</small></span><input id="edTp" type="number" inputmode="decimal" step="any" value="${p.tp ?? ''}"></label><p class="small down" id="edErr" role="alert"></p><div class="row"><button class="btn sm" id="edGo">Save</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`;
+  const ordEd = (o) => `<div class="st-ed"><label class="st-f"><span>Price</span><input id="edPx" type="number" inputmode="decimal" step="any" value="${o.price ?? ''}"></label><label class="st-f"><span>Stop loss</span><input id="edSl" type="number" inputmode="decimal" step="any" value="${o.sl ?? ''}"></label><label class="st-f"><span>Take profit</span><input id="edTp" type="number" inputmode="decimal" step="any" value="${o.tp ?? ''}"></label><p class="small down" id="edErr" role="alert"></p><div class="row"><button class="btn sm" id="edGo">Save</button><button class="btn sm ghost" id="edNo">Cancel</button></div></div>`;
   const isSel = (id) => opSel !== null && String(opSel) === String(id);
   // Position card bar: stop loss at one end, take profit at the other, a tick where it opened and a dot at the live price.
   const rBar = (o) => { const a = Number(o.sl), b = Number(o.tp), pr = Number(o.price), en = Number(o.entry);
@@ -517,15 +517,16 @@ const Station = (() => {
     const lo = Math.min(a, b), sp = Math.abs(a - b) || 1, at = (v) => Math.max(0, Math.min(100, ((v - lo) / sp) * 100)), slLow = a < b;
     return `<div class="rbar ${slLow ? 'slLow' : 'tpLow'}" data-lo="${lo}" data-sp="${sp}" aria-hidden="true"><span class="rb-trk"></span><em class="rb-l">${slLow ? 'SL' : 'TP'}</em><em class="rb-r">${slLow ? 'TP' : 'SL'}</em>${en > 0 ? `<u class="rb-e" style="left:${at(en)}%"></u>` : ''}<u class="rb-n ${o.pnl >= 0 ? 'up' : 'down'}" data-rn style="left:${at(pr)}%"></u></div>`; };
   const hBar = (o, mx) => `<div class="hbar" aria-hidden="true"><i class="${Number(o.pnl) >= 0 ? 'up' : 'down'}" style="width:${Math.max(4, Math.round((Math.abs(Number(o.pnl) || 0) / (mx || 1)) * 100))}%"></i></div>`;
+  const posBtns = (id) => `<div class="row st-pbtns"><button class="btn sm" data-act="mod" data-id="${id}">Modify</button><button class="btn sm danger" data-act="close" data-id="${id}">Close</button></div>`;
   const gCard = (o, kind, mx) => {
     const sideTag = `${kind === 'ord' ? o.type + ' ' : ''}${o.side} ${o.lots}`;
     return `<div class="st-gc ${o.side === 'BUY' ? 'b' : 's'}${isSel(o.id) && kind !== 'his' ? ' sel' : ''}" data-gid="${kind === 'his' ? '' : o.id}" data-pid="${kind === 'pos' ? o.id : ''}" data-kind="${kind}"${kind === 'his' ? '' : ' role="button" tabindex="0"'}>${kind === 'pos' ? rBar(o) : kind === 'his' ? hBar(o, mx) : ''}
       <b>${esc(o.symbol)}</b>${o.copied ? '<em class="st-bot st-copy">Copy</em>' : ''}<small>${sideTag}</small>
-      ${kind === 'pos' ? `<span class="st-pl ${cls(o.pnl)}" data-pl>${o.pnl === null ? '-' : money(o.pnl)}</span>` : kind === 'ord' ? `<span class="px">${fx(o.price, o.digits)}</span><i class="st-stby">Waiting</i>` : `<span class="st-pl ${cls(o.pnl)}">${money(o.pnl)}</span><small>${fx(o.entry, o.digits)} &rarr; ${fx(o.exit, o.digits)}</small><small>${o.time ? new Date(o.time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</small>${o.copied ? `<small class="st-from">from <b>${o.master ? esc(o.master) : 'a master trader'}</b></small>` : ''}`}</div>`;
+      ${kind === 'pos' ? `<span class="st-pl ${cls(o.pnl)}" data-pl>${o.pnl === null ? '-' : money(o.pnl)}</span>` : kind === 'ord' ? `<span class="px">${fx(o.price, o.digits)}</span><i class="st-stby">Waiting</i>` : `<span class="st-pl ${cls(o.pnl)}">${money(o.pnl)}</span><small>${fx(o.entry, o.digits)} &rarr; ${fx(o.exit, o.digits)}</small><small>${o.time ? new Date(o.time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}</small>${o.copied ? `<small class="st-from">from <b>${o.master ? esc(o.master) : 'a master trader'}</b></small>` : ''}`}${kind === 'pos' && !isSel(o.id) ? posBtns(o.id) : ''}</div>`;
   };
   const detPos = (p) => `<div class="st-det" data-pid="${p.id}"><div class="st-ph"><b>${esc(p.symbol)}</b><em class="st-side ${p.side === 'BUY' ? 'b' : 's'}">${p.side} ${p.lots}</em>${p.mine ? '<em class="st-bot">Station</em>' : ''}${p.copied ? '<em class="st-bot st-copy">Copy</em>' : ''}<span class="st-pl ${cls(p.pnl)}" data-pl>${p.pnl === null ? '-' : money(p.pnl)}</span></div>${p.copied ? fromHtml(p.master) : ''}${rBar(p)}
     <div class="st-pr small">entry <span class="px">${fx(p.entry, p.digits)}</span> &rarr; now <span class="px" data-now>${p.price === null ? '-' : fx(p.price, p.digits)}</span> &middot; SL <span class="px">${p.sl ? fx(p.sl, p.digits) : 'none'}</span> &middot; TP <span class="px">${p.tp ? fx(p.tp, p.digits) : 'none'}</span></div>
-    ${ed && ed.kind === 'pos' && String(ed.id) === String(p.id) ? edHtml(p) : `<div class="row"><button class="btn sm" data-act="mod" data-id="${p.id}">Modify</button><button class="btn sm danger" data-act="close" data-id="${p.id}">Close</button></div>`}</div>`;
+    ${ed && ed.kind === 'pos' && String(ed.id) === String(p.id) ? edHtml(p) : posBtns(p.id)}</div>`;
   const detOrd = (o) => `<div class="st-det"><div class="st-ph"><b>${esc(o.symbol)}</b><em class="st-side ${o.side === 'BUY' ? 'b' : 's'}">${o.type} ${o.side} ${o.lots}</em><span class="px st-pl">${fx(o.price, o.digits)}</span></div>
     <div class="st-pr small">SL <span class="px">${o.sl ? fx(o.sl, o.digits) : 'none'}</span> &middot; TP <span class="px">${o.tp ? fx(o.tp, o.digits) : 'none'}</span></div>
     ${ed && ed.kind === 'ord' && String(ed.id) === String(o.id) ? ordEd(o) : `<div class="row"><button class="btn sm" data-act="omod" data-id="${o.id}">Edit</button><button class="btn sm danger" data-act="ocancel" data-id="${o.id}">Cancel order</button></div>`}</div>`;
@@ -627,20 +628,21 @@ const Station = (() => {
       body().querySelectorAll('#hrA,#hrB').forEach((i) => i.onchange = () => { histRange[i.id === 'hrA' ? 'a' : 'b'] = i.value; });
       const go_ = document.getElementById('hrGo'); if (go_) go_.onclick = () => { if (!histRange.a || !histRange.b || histRange.a > histRange.b) return tell('Choose a From date and a To date, with From first.'); loadHist(repaint); };
       body().querySelectorAll('[data-ht]').forEach((b) => b.onclick = () => { histTab = b.dataset.ht; histOpen = true; repaint(); });
-      body().querySelectorAll('.st-gc[data-gid]:not([data-gid=""])').forEach((c) => { const t = () => { opSel = isSel(c.dataset.gid) ? null : c.dataset.gid; ed = null; repaint(); }; c.onclick = t; c.onkeydown = (e) => { if (e.key === 'Enter') t(); }; });
-      body().querySelectorAll('[data-act]').forEach((b) => b.onclick = () => {
+      body().querySelectorAll('.st-gc[data-gid]:not([data-gid=""])').forEach((c) => { const t = () => { opSel = isSel(c.dataset.gid) ? null : c.dataset.gid; ed = null; repaint(); }; c.onclick = t; c.onkeydown = (e) => { if (e.key === 'Enter' && e.target === c) t(); }; });
+      const showEd = () => { const el = body().querySelector('.st-ed'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+      body().querySelectorAll('[data-act]').forEach((b) => b.onclick = (e) => {
+        e.stopPropagation();                                              // a button on a card must not also toggle the card
         const id = b.dataset.id, a = b.dataset.act;
-        if (a === 'mod') { ed = { kind: 'pos', mode: 'mod', id: Number(id) }; repaint(); }
-        else if (a === 'close') { ed = { kind: 'pos', mode: 'close', id: Number(id) }; repaint(); }
+        if (a === 'mod' || a === 'close') { opSel = id; ed = { kind: 'pos', mode: a, id: Number(id) }; repaint(); showEd(); }
         else if (a === 'omod') { ed = { kind: 'ord', id: Number(id) }; repaint(); }
         else if (a === 'ocancel') ask('Cancel this pending order?', () => act('cancel', { orderId: id }, 'Order cancelled.', repaint));
       });
       const no = document.getElementById('edNo'); if (no) no.onclick = () => { ed = null; repaint(); };
-      const lots = document.getElementById('edLots'); if (lots) lots.oninput = () => { const p = ops.positions.find((x) => x.id === ed.id), v = num(lots.value) || 0, bar = document.getElementById('edBar'); if (bar && p) bar.style.width = Math.max(0, Math.min(100, v / p.lots * 100)) + '%'; };
+      const lots = document.getElementById('edLots'); if (lots) lots.oninput = () => { const p = ops.positions.find((x) => String(x.id) === String(ed.id)), v = num(lots.value) || 0, bar = document.getElementById('edBar'); if (bar && p) bar.style.width = Math.max(0, Math.min(100, v / p.lots * 100)) + '%'; };
       const go2 = document.getElementById('edGo');
       if (go2) go2.onclick = () => {
         const v = (id) => { const el = document.getElementById(id); return el ? (el.value.trim() === '' ? null : num(el.value)) : undefined; };
-        if (ed.kind === 'pos' && ed.mode === 'close') { const lots_ = v('edLots'), p = ops.positions.find((x) => x.id === ed.id); ask(`Close ${lots_ || p.lots} lot ${p.symbol}?${env === 'live' ? '\nLIVE ACCOUNT (real money)' : ''}`, () => act('close', { positionId: ed.id, lots: lots_ }, 'Closed.', repaint)); }
+        if (ed.kind === 'pos' && ed.mode === 'close') { const lots_ = v('edLots'), p = ops.positions.find((x) => String(x.id) === String(ed.id)); ask(`Close ${lots_ || p.lots} lot ${p.symbol}?${env === 'live' ? '\nLIVE ACCOUNT (real money)' : ''}`, () => act('close', { positionId: ed.id, lots: lots_ }, 'Closed.', repaint)); }
         else if (ed.kind === 'pos') act('amend', { positionId: ed.id, sl: v('edSl'), tp: v('edTp') }, 'Stop loss and take profit updated.', repaint);
         else act('amend-order', { orderId: ed.id, price: v('edPx'), sl: v('edSl'), tp: v('edTp') }, 'Order updated.', repaint);
       };
@@ -651,7 +653,7 @@ const Station = (() => {
     const act = async (path, b, okMsg, repaint) => {
       tell(''); stopTimer();
       try { const r = await post(path, b); ed = null; opSel = null; opAll = false; flashMsg = r.message || okMsg; ops = await get('operations'); hist = null; tell(flashMsg); repaint(); }
-      catch (e) { tell(e.message); }
+      catch (e) { tell(e.message); const el = document.getElementById('edErr'); if (el) el.textContent = e.message; }
       every(refreshOps, 3000);
     };
     const refreshOps = async () => {
